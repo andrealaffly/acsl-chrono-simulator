@@ -112,10 +112,10 @@ motor_disturbances:
   # Set the motor number here.
   affected_motor: 1
   # Set the time at which you want the reduced efficieny to take place
-  time_of_disturbance: 40.0
+  time_of_disturbance: 5.0
   # Set the efficieny percentage, 1.0 is 100% of total power, 0.5 is 50% of 
   # total power
-  total_efficiency: 0.8
+  total_efficiency: 0.5
 
 # ============================================================================
 # CONTROLLER Selection
@@ -141,7 +141,8 @@ controller:
     mrac_hybrid: false
   quadm:
     mrac_omega: false
-    mrac_geometric: true
+    mrac_geometric: false
+    backstepping_geometric: true
 
 # ============================================================================
 # SIMULATION Environment Selection
@@ -167,8 +168,6 @@ poly:
   # Set to true to use the segmented minimum-jerk polynomial trajectory module
   enabled: true
   # Type in the trajectory filename that needs to be imported
-  filename: takeoff_1meter
+  filename: aggressive_figure_eight1p0
   # Type in the filetype of the trajectory filename that needs to be imported
   filetype: json
-
-
