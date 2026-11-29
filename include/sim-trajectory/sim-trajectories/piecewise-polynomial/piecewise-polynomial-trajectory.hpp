@@ -31,6 +31,11 @@
  * 
  * Description: Minimum jerk piecewise polynomial trajectory which works with the minjerkpoly module of matlab.
  *              Inherits the trajectorybase API.
+ *
+ *              Supported channels: position, velocity, acceleration, and yaw with its rate and acceleration
+ *              (roll and pitch are zero). The quaternion, quaternion rate/acceleration and angular
+ *              velocity/acceleration are placeholders (identity quaternion, zeros) that keep the trajectory API
+ *              consistent with the vector-interpolation module. They are not meant to be used with this module.
  * 
  * GitHub:    https://github.com/girimugundankumar/acsl-physics-sim.git
  **********************************************************************************************************************/
@@ -116,9 +121,10 @@ private:
     double DISARM_AFTER_LANDING_BUFFER_TIME = 2.0;                       // Time taken to quit the simualtion after run
     double internal_time_adjusted;                                       // Current time adjusted w.r.t the segment
     int segment_;                                                        // Segment of the trajectory in which I am
-    Eigen::Vector3d user_defined_position_previous_;                     // previous user_defined_position_
-    double user_defined_yaw_previous_;                                   // previous user_defined_yaw_ 
-    double norm_velocity_XY_;                                            // norm of the X and Y components of velocity
+    Eigen::Vector3d user_defined_position_previous_ = 
+                                                Eigen::Vector3d::Zero(); // previous user_defined_position_
+    double user_defined_yaw_previous_ = 0.0;                             // previous user_defined_yaw_ (flight starts at yaw = 0)
+    double norm_velocity_XY_ = 0.0;                                      // norm of the X and Y components of velocity
     
     // Polynomial coefficients
     Eigen::MatrixXd position_coef_x_;

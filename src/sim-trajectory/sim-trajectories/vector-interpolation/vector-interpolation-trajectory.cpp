@@ -139,8 +139,8 @@ void interpolation::InitiateModule()
     this->interp_quat_rate_z = ::_shared_::_compute_::create1DInterpolator(m_data.time, m_data.quat_rate_z);
 
     this->interp_quat_acc_w = ::_shared_::_compute_::create1DInterpolator(m_data.time, m_data.quat_acc_w);
-    this->interp_quat_acc_x = ::_shared_::_compute_::create1DInterpolator(m_data.time, m_data.quat_acc_y);
-    this->interp_quat_acc_y = ::_shared_::_compute_::create1DInterpolator(m_data.time, m_data.quat_acc_x);
+    this->interp_quat_acc_x = ::_shared_::_compute_::create1DInterpolator(m_data.time, m_data.quat_acc_x);
+    this->interp_quat_acc_y = ::_shared_::_compute_::create1DInterpolator(m_data.time, m_data.quat_acc_y);
     this->interp_quat_acc_z = ::_shared_::_compute_::create1DInterpolator(m_data.time, m_data.quat_acc_z);
 
     this->interp_angvel_x = ::_shared_::_compute_::create1DInterpolator(m_data.time, m_data.ang_vel_x);
@@ -194,10 +194,11 @@ void interpolation::UpdateModule(const double t)
                                       interp_eul_acc_p->interp(&t),
                                       interp_eul_acc_y->interp(&t)));
 
+    // Component-wise interpolation does not preserve unit norm, so normalize the result.
     this->SetQuat(Eigen::Quaterniond(interp_quat_w->interp(&t),
                                      interp_quat_x->interp(&t),
                                      interp_quat_y->interp(&t),
-                                     interp_quat_z->interp(&t)));
+                                     interp_quat_z->interp(&t)).normalized());
 
     this->SetQuatRate(Eigen::Quaterniond(interp_quat_rate_w->interp(&t),
                                          interp_quat_rate_x->interp(&t),

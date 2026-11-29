@@ -91,7 +91,7 @@ class AppShell:
 
     # --- Assets -------------------------------------------------------------
     def _load_logo(self) -> Optional[tk.PhotoImage]:
-        logo_path = self.repo_dir / "chrono-assets" / "sim-assets" / "acsl_sim_logo.jpeg"
+        logo_path = self.repo_dir / "chrono-assets" / "sim-assets" / "acsl_sim_logo.png"
         if not logo_path.is_file():
             return None
         try:

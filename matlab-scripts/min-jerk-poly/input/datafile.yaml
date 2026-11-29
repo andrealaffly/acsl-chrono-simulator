@@ -4,7 +4,7 @@ alpha_factor: 0.8
 numsamples: 200
 tstep: 0.01
 hover_time: 10.0
-set_yaw_zero: false
+set_yaw_zero: false   # trajectory-making aid only (MATLAB preview); not exported to the simulator
 waypoints:
   - x: -0.8
     y: 0.14
