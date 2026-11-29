@@ -208,9 +208,9 @@ private:
     chrono::ChSystemNSC m_physics;
 
     // ------------------------------------------------------------------------
-    // Tis variable tracks which backend is active (Default: Vulkan)
+    // This variable tracks which backend is active (Default: Irrlicht)
     // ------------------------------------------------------------------------
-    ::_acsl_::_system_::RenderBackend m_active_backend = ::_acsl_::_system_::RenderBackend::VULKAN;
+    ::_acsl_::_system_::RenderBackend m_active_backend = ::_acsl_::_system_::RenderBackend::IRRLICHT;
 
     // ------------------------------------------------------------------------
     // The Irrlicht-based visualization system for rendering the simulation.

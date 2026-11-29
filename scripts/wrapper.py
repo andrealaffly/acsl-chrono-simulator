@@ -180,10 +180,10 @@ def _read_wrapper_settings(wrapper_config: dict) -> WrapperSettings:
     return WrapperSettings(total_runs=total_runs, concurrent_runs=concurrent_runs)
 
 
-# Path to the session marker the C++ side reads to survive a midnight
-# rollover mid-session (sim-logger.cpp, ConfigureLogDirectoryWrapperRun
-# STEP 3.1 -- currently commented out/experimental there). wrapper.py owns
-# closing it out: the executable can only ever see "am I still active", it
+# Path to the session marker the C++ side reads to keep every run of this
+# session in one batch_NNN folder (sim-logger.cpp, ConfigureLogDirectoryWrapperRun
+# STEP 2). A run joins the batch only while the marker is "active" and holds
+# this script's PID (the run's parent). wrapper.py owns closing it out: the executable can only ever see "am I still active", it
 # has no way to know when the *whole* wrapper session is done.
 def _session_marker_path(platform: str) -> Path:
     return REPO_DIR / "sim-log" / platform / "wrapper" / ".session.bak"

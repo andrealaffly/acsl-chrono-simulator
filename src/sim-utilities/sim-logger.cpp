@@ -36,6 +36,8 @@
 
 #include "sim-logger.hpp"
 
+#include <unistd.h>  // getppid(): identifies the driver process that launched a wrapper run
+
 namespace _acsl_
 {
 
@@ -196,45 +198,37 @@ void simlog::ConfigureLogDirectorySingleRun()
 // ConfigureLogDirectoryWrapperRun()
 //
 // Purpose:
-//   Creates a directory structure for wrapper enabled  flight simulation logs, organizing output files by platform and 
-//   run number. It copies over the config files once to the log directory for reproducibility. The runs are then ordered
-//   by the run number and the controller log, physics log and gains are stores under the run directory.
+//   Creates a directory structure for wrapper enabled flight simulation logs, organizing output files by platform,
+//   batch and run number. A batch is one launch of the wrapper or the GA. The config files are copied once per batch
+//   for reproducibility, and each run's controller log, physics log and gains are stored under its run directory.
+//
+//   Layout: sim-log/<platform>/wrapper/batch_NNN/{config, run_1, run_2, ...}
 //
 // Workflow:
-//   1. Get current local system time to uniquely timestamp the wrapper log directory for archival.
-//   2. Format date ("YYYY_MM_DD") and time ("HH_MM_SS") strings for use in folder names.
-//   3. Read simulator config YAML, extract platform selections, and validate exclusive platform choice.
-//   4. Assemble the full log directory: base path, platform folder, date folder, and wrapper run folder. For the wrapper
-//      run number, autocompute the maximum current run number and increment by 1 to create a new run folder. If none, 
+//   1. Read simulator config YAML, extract platform selections, and validate exclusive platform choice.
+//   2. Resolve the batch folder against the ".session.bak" marker: reuse the batch while the marker is active and
+//      was written by a run launched from the same driver process (same parent PID), otherwise start the next
+//      batch_NNN (highest existing + 1, or batch_001 if none).
+//   3. For the run number, autocompute the maximum current run number in the batch and increment by 1. If none,
 //      then utilize run number 1.
-//   5. Create the directory tree recursively using std::filesystem and handle errors.
-//   6. Print diagnostic info for success or errors during directory creation.
-//   7. Ensure a "config" subdirectory exists under the new run directory root for storing reproducibility-critical files.
-//   8. Copy required config files from "../config" to the log's config subdirectory; log outcome of each copy.
+//   4. Create the directory tree recursively using std::filesystem and handle errors.
+//   5. Ensure a "config" subdirectory exists under the batch folder and copy the config files into it once.
 //
 // Notes:
-//   - Only "phy-config.yaml", "sim-config.yaml", "vis-config.yaml" and "wrapper-config.yaml" are copied per run.
+//   - "phy-config.yaml", "sim-config.yaml", "vis-config.yaml" and "wrapper-config.yaml" are copied once per batch.
+//     The settings do not change within a batch (the GA only swaps the gains, which are copied per run).
+//   - The driver (scripts/wrapper.py or the GA) launches this executable directly, so getppid() is the driver's PID
+//     and is the same for every run in a batch. The driver also marks the marker "inactive" when it finishes.
 //   - Any file or directory creation issues are logged as errors and do not halt subsequent file copies.
-//   - Layout enables full reproducibility and traceability for each wrapper run.
-//   - Uses std::filesystem for portability and robust error handling.
 // =====================================================================================================================
 void simlog::ConfigureLogDirectoryWrapperRun()
 {
     // ------------------------------------------------------------------------
-    // STEP 1 – Get current local system time for this wrapper run
-    // ------------------------------------------------------------------------
-    auto now = std::chrono::system_clock::now();
-    std::time_t t = std::chrono::system_clock::to_time_t(now);
-    struct tm tm_result;
-    localtime_r(&t, &tm_result);
-
-    // ------------------------------------------------------------------------
-    // STEP 2 – Read sim config file and extract platform selection from YAML
+    // STEP 1 – Read sim config file and extract platform selection from YAML
     //   - Open sim_config_filepath for reading
     //   - Populate available_uavs from YAML dynamically without hardcoding
     //   - Ensure only one platform is selected
-    //   - Build the log directory up through the wrapper level (wrapper_dir),
-    //     which is shared across every date and run number for this platform.
+    //   - Build the log directory up through the wrapper level (wrapper_dir)
     // ------------------------------------------------------------------------
     this->log_dir = "../sim-log";  // base directory
     std::ifstream ifs(this->sim_config_filepath);
@@ -251,81 +245,82 @@ void simlog::ConfigureLogDirectoryWrapperRun()
     this->active_platform = available_uavs.validateExclusiveSelection();
     this->log_dir /= this->active_platform;
     this->log_dir /= "wrapper";
-    std::filesystem::path wrapper_dir = this->log_dir;  // shared across all dates/runs
+    std::filesystem::path wrapper_dir = this->log_dir;
 
     // ------------------------------------------------------------------------
-    // STEP 3 – Format date string for unique directory naming
-    //          (wrapper runs are ordered by run number, not by time of day)
-    // ------------------------------------------------------------------------
-    std::ostringstream dateStream;
-    dateStream << std::put_time(&tm_result, "%Y_%m_%d");
-    std::string dateStr = dateStream.str();
-
-    // ------------------------------------------------------------------------
-    // STEP 3.1 – Resolve the wrapper session date against a session marker.
-    //            Experimental for now.
+    // STEP 2 – Resolve the wrapper batch against the session marker.
     //
-    //            Each wrapper-mode invocation of this executable is its own
-    //            process, so nothing in memory can remember "we're still in
-    //            the same overnight session" from one flight run to the
-    //            next. A ".session.bak" marker file at the wrapper level
-    //            fills that gap: it records the date a session locked in and
-    //            when it was last touched. As long as this executable is
-    //            invoked again within SESSION_TIMEOUT of that last touch,
-    //            the session is treated as still active and the locked-in
-    //            date is reused, even if midnight has since passed. If more
-    //            than SESSION_TIMEOUT has elapsed (wrapper stalled, crashed,
-    //            or a new day's session has genuinely begun), the marker is
-    //            treated as expired and a fresh date is generated and
-    //            re-armed.
+    //          Each wrapper-mode invocation of this executable is its own
+    //          process, so nothing in memory can remember "we're still in
+    //          the same batch" from one flight run to the next. A
+    //          ".session.bak" marker file at the wrapper level fills that
+    //          gap: it records the active batch folder and the PID of the
+    //          driver process that launched it. The batch is reused only if
+    //          the marker is "active" and its PID matches this run's parent
+    //          PID. If the marker is inactive (the driver finished), missing,
+    //          malformed, or from a different driver (e.g. the previous one
+    //          crashed and a new one was started), the next batch_NNN is
+    //          started and the marker is re-armed.
     // ------------------------------------------------------------------------
-    constexpr auto SESSION_TIMEOUT = std::chrono::hours(1);
+    const std::string batch_prefix = "batch_";
+    const std::string driver_pid = std::to_string(static_cast<long long>(getppid()));
     std::filesystem::create_directories(wrapper_dir);
     std::filesystem::path session_marker = wrapper_dir / ".session.bak";
 
-    bool reuse_marker_date = false;
-    std::string marker_status, marker_date, marker_epoch_str;
+    bool reuse_batch = false;
+    std::string marker_status, batch_name, marker_pid;
 
     std::ifstream marker_in(session_marker);
     if (marker_in
         && std::getline(marker_in, marker_status)
-        && std::getline(marker_in, marker_date)
-        && std::getline(marker_in, marker_epoch_str)
-        && marker_status == "active") {
-        try {
-            auto marker_time = std::chrono::system_clock::time_point(
-                std::chrono::seconds(std::stoll(marker_epoch_str)));
-            if (std::chrono::system_clock::now() - marker_time < SESSION_TIMEOUT) {
-                reuse_marker_date = true;
-            } else {
-                _message_::SIMULATOR_WARNING(
-                    "[SIMLOG]: WRAPPER SESSION MARKER EXPIRED (>1 HR SINCE LAST TOUCH), STARTING NEW SESSION DATE"
-                );
-            }
-        } catch (const std::exception&) {
-            _message_::SIMULATOR_WARNING("[SIMLOG]: MALFORMED WRAPPER SESSION MARKER, STARTING NEW SESSION DATE");
+        && std::getline(marker_in, batch_name)
+        && std::getline(marker_in, marker_pid)
+        && marker_status == "active"
+        && batch_name.rfind(batch_prefix, 0) == 0) {
+        if (marker_pid == driver_pid) {
+            reuse_batch = true;
+        } else {
+            _message_::SIMULATOR_WARNING(
+                "[SIMLOG]: WRAPPER SESSION MARKER BELONGS TO A DIFFERENT DRIVER (PID " + marker_pid + "), STARTING NEW BATCH"
+            );
         }
     }
+    marker_in.close();
 
-    if (reuse_marker_date) {
-        dateStr = marker_date;
-        _message_::SIMULATOR_INFO("[SIMLOG]: REUSING ACTIVE WRAPPER SESSION DATE: " + dateStr);
+    if (reuse_batch) {
+        _message_::SIMULATOR_INFO("[SIMLOG]: REUSING ACTIVE WRAPPER BATCH: " + batch_name);
+    } else {
+        int max_batch = 0;
+        for (const auto& entry : std::filesystem::directory_iterator(wrapper_dir)) {
+            if (!entry.is_directory()) continue;
+            std::string dirname = entry.path().filename().string();
+            if (dirname.rfind(batch_prefix, 0) == 0) {
+                try {
+                    max_batch = std::max(max_batch, std::stoi(dirname.substr(batch_prefix.size())));
+                } catch (const std::exception&) {
+                    continue;  // Not a numbered batch directory; ignore.
+                }
+            }
+        }
+        std::ostringstream batchStream;
+        batchStream << batch_prefix << std::setw(3) << std::setfill('0') << (max_batch + 1);
+        batch_name = batchStream.str();
+        _message_::SIMULATOR_INFO("[SIMLOG]: STARTING NEW WRAPPER BATCH: " + batch_name);
     }
 
-    auto now_epoch = std::chrono::duration_cast<std::chrono::seconds>(
-        std::chrono::system_clock::now().time_since_epoch()).count();
     std::ofstream marker_out(session_marker);
     if (marker_out) {
-        marker_out << "active\n" << dateStr << "\n" << now_epoch << "\n";
+        marker_out << "active\n" << batch_name << "\n" << driver_pid << "\n";
         _message_::SIMULATOR_INFO("[SIMLOG]: TOUCHED WRAPPER SESSION MARKER: " + session_marker.string());
     } else {
         _message_::SIMULATOR_WARNING("[SIMLOG]: COULD NOT WRITE WRAPPER SESSION MARKER: " + session_marker.string());
     }
-    
-    this->log_dir /= dateStr;
+
+    std::filesystem::path batch_dir = wrapper_dir / batch_name;
+    this->log_dir = batch_dir;
 
     // ------------------------------------------------------------------------
-    // STEP 4 – Determine the next wrapper run number by checking existing run directories
+    // STEP 3 – Determine the next wrapper run number by checking existing run directories
     //   - If no existing runs, start with run number 1
     //   - If existing runs, find the maximum run number and increment by 1
     // ------------------------------------------------------------------------
@@ -350,7 +345,7 @@ void simlog::ConfigureLogDirectoryWrapperRun()
     this->log_dir /= "run_" + std::to_string(run_number);
 
     // ------------------------------------------------------------------------
-    // STEP 5 – Create required log directory tree recursively; report outcome
+    // STEP 4 – Create required log directory tree recursively; report outcome
     // ------------------------------------------------------------------------
     std::error_code ec;
     std::filesystem::create_directories(this->log_dir, ec);
@@ -363,12 +358,12 @@ void simlog::ConfigureLogDirectoryWrapperRun()
     }
 
     // ------------------------------------------------------------------------
-    // STEP 6 – Ensure config subdirectory exists for config archival
-    //          Only one config directory is needed for all wrapper runs, so
-    //          it lives at the wrapper level (".../wrapper/config"), shared
-    //          across every date and run number, not per run.
+    // STEP 5 – Ensure config subdirectory exists for config archival
+    //          The settings are fixed for a batch, so one config directory
+    //          lives at the batch level (".../wrapper/batch_NNN/config"),
+    //          shared by every run in that batch.
     // ------------------------------------------------------------------------
-    std::filesystem::path dst_config = wrapper_dir / "config";
+    std::filesystem::path dst_config = batch_dir / "config";
     std::error_code ec_config;
     std::filesystem::create_directories(dst_config, ec_config);
     if (ec_config) {
@@ -376,9 +371,9 @@ void simlog::ConfigureLogDirectoryWrapperRun()
     }
 
     // ------------------------------------------------------------------------
-    // STEP 7 – Copy config files ("phy-config.yaml", "sim-config.yaml", "vis-config.yaml", "wrapper-config.yaml") to the
-    //          shared wrapper config subdir
-    //   - If a file is already present from a previous run, skip copying it again
+    // STEP 6 – Copy config files ("phy-config.yaml", "sim-config.yaml", "vis-config.yaml", "wrapper-config.yaml") to the
+    //          batch config subdir
+    //   - If a file is already present from an earlier run in this batch, skip copying it again
     //   - Every outcome is logged, errors do not halt processing
     // ------------------------------------------------------------------------
     const char* files_to_copy[] = {"phy-config.yaml", "sim-config.yaml", "vis-config.yaml", "wrapper-config.yaml"};

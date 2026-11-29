@@ -150,14 +150,16 @@ void simbridge::ConfigureSimulatorFromConfig()
     this->origin_settings.geofence_max_z = static_cast<double>(config_file["origin"]["geofence"]["z_max"].as_float());
 
     // ------------------------------------------------------------------------
-    // STEP 4.4 – Checks for the origin settings to ensure only one option is selected
+    // STEP 4.4 – Checks for the origin settings to ensure at most one option is selected
+    //            Default (all false) keeps the CAD-exported origin; the flags are
+    //            modifiers to that default, so zero or one may be true.
     // ------------------------------------------------------------------------
     int origin_mode_count = static_cast<int>(this->origin_settings.set_origin_to_zero)
                        + static_cast<int>(this->origin_settings.set_origin_to_custom)
                        + static_cast<int>(this->origin_settings.set_origin_to_random);
 
     if (origin_mode_count > 1) {
-        _message_::SIMULATOR_ERROR("[SIMBRG]: MULTIPLE SET ORIGIN MODES SELECTED — EXACTLY ONE MUST BE TRUE.");
+        _message_::SIMULATOR_ERROR("[SIMBRG]: MULTIPLE SET ORIGIN MODES SELECTED — AT MOST ONE MAY BE TRUE.");
     }
     
     // ------------------------------------------------------------------------
@@ -465,7 +467,7 @@ void simbridge::UpdateVisualizationSystemIrrlicht()
     if (this->m_sys.GetVisConfig().enable_vis && this->m_sys.GetVisionSystemIrr().Run())
     {
         // ------------------------------------------------------------------------
-        // STEP 1 – Throttle rendering to user defined FPS, independent of the 200Hz physics rate.
+        // STEP 1 – Throttle rendering to user defined FPS, independent of the physics rate.
         // ------------------------------------------------------------------------
         this->m_render_period = 1.0 / this->m_sys.GetVisConfig().target_frame_rate;
         double current_time = this->m_sys.GetPhysicsSystem().GetChTime();
@@ -578,7 +580,7 @@ void simbridge::UpdateVisualizationSystemVulkan()
     if (this->m_sys.GetVisConfig().enable_vis && this->m_sys.GetVisionSystemVsg().Run())
     {
         // ------------------------------------------------------------------------
-        // STEP 1 – Throttle rendering to user defined FPS, independent of the 200Hz physics rate.
+        // STEP 1 – Throttle rendering to user defined FPS, independent of the physics rate.
         // ------------------------------------------------------------------------
         this->m_render_period = 1.0 / this->m_sys.GetVisConfig().target_frame_rate;
         double current_time = this->m_sys.GetPhysicsSystem().GetChTime();

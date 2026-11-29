@@ -286,11 +286,12 @@ class SimRunner:
 def deactivate_wrapper_session_marker(ctx: SimContext) -> None:
     """Mark the wrapper session as finished.
 
-    In wrapper mode the simulator groups runs into one dated folder for as
-    long as sim-log/<platform>/wrapper/.session.bak says "active". The
+    In wrapper mode the simulator groups runs into one batch_NNN folder for
+    as long as sim-log/<platform>/wrapper/.session.bak says "active" and
+    holds the PID of the process that launched the run (here, the GA). The
     simulator itself can't know when a whole session is over, so whoever
     drives the runs (scripts/wrapper.py, or here, the GA) writes "inactive"
-    when done. Then the next session starts a fresh folder.
+    when done. Then the next session starts a fresh batch_NNN folder.
     """
     marker = ctx.wrapper_log_dir / ".session.bak"
     if not marker.parent.is_dir():

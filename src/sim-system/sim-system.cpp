@@ -167,8 +167,8 @@ void simsystem::ReadVisionConfigFile()
     //   These control the overall visualization engine, and target framerate.
     // ------------------------------------------------------------------------
     visconfig.enable_vis             = config_file["main"]["enable_vis"].as_bool();                         // Enable 3D window
-    visconfig.enable_vulkan          = config_file["main"]["enable_vulkan"].as_bool();                      // Enable Vulkan visualization (default)
-    visconfig.enable_irrlicht        = config_file["main"]["enable_irrlicht"].as_bool();                    // Enable Irrlicht 
+    visconfig.enable_vulkan          = config_file["main"]["enable_vulkan"].as_bool();                      // Enable Vulkan visualization
+    visconfig.enable_irrlicht        = config_file["main"]["enable_irrlicht"].as_bool();                    // Enable Irrlicht visualization (default)
     visconfig.target_frame_rate = static_cast<double>(config_file["main"]["target_frame_rate"].as_float()); // Target the required framerate.
 
     // ------------------------------------------------------------------------

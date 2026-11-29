@@ -99,12 +99,12 @@ namespace _bridge_
 //
 // Purpose:
 //   Holds grouped controller selection flags for each UAV platform. Each inner
-//   struct (qrbp, x8copter, tailsitter) contains boolean flags for available
+//   struct (qrbp, tailsitter, quadm, x8) contains boolean flags for available
 //   control algorithms (e.g., PID, MRAC).
 //
 // Pattern:
-//   1) For each platform (e.g., qrbp, x8copter), add controller flags inside
-//      the matching inner struct, named for clarity (e.g., pid, mrac, tlmrac).
+//   1) For each platform (e.g., qrbp, x8), add controller flags inside
+//      the matching inner struct, named for clarity (e.g., mrac_omega, mrac_geometric).
 //   2) Use asVectorRef() for dynamic access and assignment, regardless of the
 //      concrete platform or controller set.
 //
@@ -215,7 +215,7 @@ struct controllers
     //   specified platform.
     //
     // Parameters:
-    //   platform    - String name ("qrbp", "x8copter", "tailsitter") indicating
+    //   platform    - String name ("qrbp", "tailsitter", "quadm", "x8") indicating
 		// 							   current active platform attached to the system
     //   logger      - Reference to the simulator's logging instance.
     //   trajectory  - Reference to the currently active trajectory object.
@@ -307,8 +307,7 @@ struct controllers
             return std::make_unique< ::_acsl_::_quadm_::_nmpc_hybrid_::nmpc_hybrid >(logger, trajectory);
         }
         // [Add more else if branches for other controllers as needed]
-        // e.g., x8copter and tailsitter controllers
-        // else if (active.first == "x8copter" && active.second == "pid") { ... }
+        // e.g., else if (active.first == "<platform>" && active.second == "<controller>") { ... }
 
         return nullptr;
     }

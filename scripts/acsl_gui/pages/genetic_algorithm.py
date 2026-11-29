@@ -526,6 +526,7 @@ class GeneticAlgorithmPage(Page):
             self.ctx = None
             for name, text in (("target", f"not available: {error}"), ("gains", "--"), ("columns", "--")):
                 self._header[name].configure(text=text)
+            self._header["target"].configure(fg=theme.RED)
             self._populate_gains()
             self._run_preflight()
             return
@@ -534,7 +535,7 @@ class GeneticAlgorithmPage(Page):
         if self.ctx.label != self._loaded_label:
             self._choices = {}
         self._loaded_label = self.ctx.label
-        self._header["target"].configure(text=self.ctx.label)
+        self._header["target"].configure(text=self.ctx.label, fg=theme.TEXT)
         self._header["gains"].configure(text=str(self.ctx.gains_path.relative_to(self.repo_dir)))
         try:
             self.baseline = json.loads(self.ctx.gains_path.read_text())
