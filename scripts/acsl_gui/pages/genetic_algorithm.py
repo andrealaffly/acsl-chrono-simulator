@@ -221,6 +221,8 @@ class GeneticAlgorithmPage(Page):
         """While a session runs only Stop is enabled; otherwise everything but Stop."""
         for name, button in self._buttons.items():
             button.state(["!disabled"] if running == (name == "stop") else ["disabled"])
+        # Keep the user on this page while a session runs: the other pages use the same configs and gains.
+        self.shell.set_nav_locked(running, keep=self.key)
 
     # --- Gains tab --------------------------------------------------------------
     def _build_gains_tab(self, tab: ttk.Frame) -> None:
@@ -534,6 +536,9 @@ class GeneticAlgorithmPage(Page):
         # A different controller has different entries: forget the old picks.
         if self.ctx.label != self._loaded_label:
             self._choices = {}
+            # ...and the previous controller's results, so Apply cannot copy them over this one.
+            self._results, self._pareto, self._session_dir = [], {}, None
+            self._results_tree.delete(*self._results_tree.get_children())
         self._loaded_label = self.ctx.label
         self._header["target"].configure(text=self.ctx.label, fg=theme.TEXT)
         self._header["gains"].configure(text=str(self.ctx.gains_path.relative_to(self.repo_dir)))
@@ -670,7 +675,11 @@ class GeneticAlgorithmPage(Page):
         file), else one the user picks from ga_tuned/ and baseline_tune/."""
         selection = self._results_tree.selection()
         solution = self._results[int(selection[0])] if selection else None
-        source = ga.resolve_apply_source(self._pareto, solution)
+        pareto_target = (self._pareto.get("platform"), self._pareto.get("controller"))
+        if self._pareto and pareto_target != (self.ctx.platform, self.ctx.controller_name):
+            source = None   # results belong to another controller: never apply them here
+        else:
+            source = ga.resolve_apply_source(self._pareto, solution)
         if source is not None:
             return source
 

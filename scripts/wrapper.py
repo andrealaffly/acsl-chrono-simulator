@@ -243,6 +243,21 @@ def _terminate_all(active: Dict[int, _RunHandle]) -> None:
         handle.log_file.close()
 
 
+# The batch folder the simulator will create for this wrapper session. A new wrapper process always gets a new
+# batch on the C++ side (sim-logger.cpp: the session marker holds the previous driver's PID), numbered one past
+# the highest existing batch_NNN. Console logs are named after it so they line up with the run folders.
+def _next_batch_name(wrapper_dir: Path) -> str:
+    numbers = [int(p.name[len("batch_"):]) for p in wrapper_dir.glob("batch_*")
+               if p.is_dir() and p.name[len("batch_"):].isdigit()]
+    return f"batch_{max(numbers, default=0) + 1:03d}"
+
+
+# Turns SIGTERM into the same KeyboardInterrupt as Ctrl+C, so main()'s
+# finally block stops the active runs and closes the session marker.
+def _raise_keyboard_interrupt(signum, frame) -> None:
+    raise KeyboardInterrupt
+
+
 def main() -> int:
     sim_config = _load_yaml(SIM_CONFIG_PATH)
     if not sim_config.get("mode", {}).get("enable_wrapper", False):
@@ -256,7 +271,8 @@ def main() -> int:
         _error(f"SIMULATOR EXECUTABLE NOT FOUND: {EXECUTABLE} (build it first)")
         return 1
 
-    console_dir = REPO_DIR / "sim-log" / platform / "wrapper" / "console"
+    wrapper_dir = REPO_DIR / "sim-log" / platform / "wrapper"
+    console_dir = wrapper_dir / "console" / _next_batch_name(wrapper_dir)
     console_dir.mkdir(parents=True, exist_ok=True)
 
     _info(
@@ -286,6 +302,11 @@ def main() -> int:
         active[next_run_index] = _launch_run(next_run_index, console_dir)
         next_run_index += 1
         last_launch_time = time.monotonic()
+
+    # Ctrl+C, the GUI's Quit (SIGINT) and SIGTERM all end the session cleanly through the finally below.
+    # SIGINT is installed explicitly: a process started in the background inherits it as "ignored".
+    signal.signal(signal.SIGINT, signal.default_int_handler)
+    signal.signal(signal.SIGTERM, _raise_keyboard_interrupt)
 
     try:
         for _ in range(min(settings.concurrent_runs, settings.total_runs)):

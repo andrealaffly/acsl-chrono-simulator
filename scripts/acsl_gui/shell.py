@@ -179,6 +179,11 @@ class AppShell:
             button.configure(style="NavActive.TButton" if page_key == key else "Nav.TButton")
         self._active_key = key
 
+    def set_nav_locked(self, locked: bool, keep: Optional[str] = None) -> None:
+        """Disable every sidebar button except `keep` (used while a GA session runs)."""
+        for page_key, button in self._nav_buttons.items():
+            button.state(["disabled"] if locked and page_key != keep else ["!disabled"])
+
     # --- Shared helpers for pages -----------------------------------------
     def set_status(self, message: str) -> None:
         self._status_var.set(message)

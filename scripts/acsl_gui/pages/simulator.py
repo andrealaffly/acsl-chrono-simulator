@@ -179,9 +179,15 @@ class SimulatorPage(Page):
     def has_unsaved_changes(self) -> bool:
         return self._active_kind is not None
 
+    STOP_WAIT_SECONDS = 10.0   # the wrapper gives its runs 5 s to stop before killing them
+
     def on_close(self) -> None:
+        """Ask the running process to stop cleanly (SIGINT, same as Quit Simulation) and wait briefly, so the
+        wrapper can stop its runs and close its session marker. Terminate only if it does not exit in time."""
         if self._console is not None:
-            self._console.send_signal()
+            self._console.send_signal(signal.SIGINT)
+            if not self._console.wait(self.STOP_WAIT_SECONDS):
+                self._console.send_signal()
 
     def _append_console(self, text: str) -> None:
         if self._console is not None:

@@ -94,6 +94,7 @@ MISSION_EXTRA_FILES = ["ga-config.yaml"]
 # The mission living directly in config/ (as opposed to a named config/<name>/
 # folder saved via Save Mission).
 DEFAULT_MISSION = "Default"
+ACTIVE_LABEL = "Active configuration"   # what config/ holds until a mission is loaded or saved this session
 
 # Written alongside a mission's config files, holding the free-text
 # description entered when the mission was saved.
@@ -204,7 +205,7 @@ class SettingsPage(Page):
         self._notebook: Optional[ttk.Notebook] = None
         self._tab_ids: dict[str, str] = {}
         self._gains: Optional[GainsEditor] = None
-        self.current_mission = DEFAULT_MISSION
+        self.current_mission: Optional[str] = None   # config/ is always what runs; no mission is assumed on startup
         self._mission_label: Optional[ttk.Label] = None
 
     # --- Page interface ---------------------------------------------------
@@ -292,7 +293,7 @@ class SettingsPage(Page):
 
     def _update_mission_label(self) -> None:
         if self._mission_label is not None:
-            self._mission_label.configure(text=f"Mission: {self.current_mission}")
+            self._mission_label.configure(text=f"Mission: {self.current_mission or ACTIVE_LABEL}")
 
     def _load_mission(self) -> None:
         save_choice = dialogs.ask_yes_no_cancel(
@@ -702,7 +703,7 @@ class SettingsPage(Page):
             "Save mission",
             "Name this mission. It's saved as a folder under config/ "
             f"(use '{DEFAULT_MISSION}' to update the protected baseline).",
-            initial=self.current_mission,
+            initial=self.current_mission or "",
         )
         if name is None:
             return False
