@@ -31,7 +31,7 @@
  * 
  * Description: Class file for the chrono system
  * 
- * GitHub:    https://github.com/girimugundankumar/acsl-physics-sim.git
+ * GitHub:    https://github.com/andrealaffly/acsl-chrono-simulator.git
  **********************************************************************************************************************/
 #include "sim-system.hpp"
 

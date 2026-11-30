@@ -31,7 +31,7 @@
  * 
  * Description: Header file for the chrono system
  * 
- * GitHub:    https://github.com/girimugundankumar/acsl-physics-sim.git
+ * GitHub:    https://github.com/andrealaffly/acsl-chrono-simulator.git
  **********************************************************************************************************************/
 
 #ifndef SIM_SYSTEM_HPP_

@@ -33,7 +33,7 @@
  *              modulation function. For reference: E. Lavretsky, K. Wise, "Robust and Adaptive Control", 
  *              Springer 2013, Sec. 11.2.1
  * 
- * GitHub:    https://github.com/girimugundankumar/acsl-physics-sim.git
+ * GitHub:    https://github.com/andrealaffly/acsl-chrono-simulator.git
  **********************************************************************************************************************/
 
 #ifndef DEADZONE_OPERATOR_HPP
@@ -57,8 +57,11 @@ namespace _deadzone_operator_
     For reference: E. Lavretsky, K. Wise, "Robust and Adaptive Control", Springer 2013, Sec. 11.2.1, Eqn 11.19
     PARAMETERS:
       - delta: constant that must be 0 < delta < 1. delta characterizes the slope of the modulation function.
-      - e_0: constant that must be e_0 > 0. The dead-zone modification stops the adaptation process when 
-             the norm of the tracking error becomes smaller than the prescribed value e_0.
+      - e_0: constant that must be e_0 > 0.
+    RETURNS (modulation of the adaptive term):
+      - 0.0                      if |e| <= delta * e_0          (adaptation stops)
+      - linear ramp from 0 to 1  if delta * e_0 < |e| < e_0     (partial adaptation)
+      - 1.0                      if |e| >= e_0                  (full adaptation)
   */
 template <typename T>
 inline double deadZoneModulationFunction(const T& e_vector,

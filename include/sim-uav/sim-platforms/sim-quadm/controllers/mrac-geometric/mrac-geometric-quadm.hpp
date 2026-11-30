@@ -31,7 +31,7 @@
  * 
  * Description: Header file for mrac geometric controller for the medium quadcopter.
  * 
- * GitHub:    https://github.com/girimugundankumar/acsl-physics-sim.git
+ * GitHub:    https://github.com/andrealaffly/acsl-chrono-simulator.git
  **********************************************************************************************************************/
 
 #ifndef MRAC_GEOMETRIC_QUADM_HPP_

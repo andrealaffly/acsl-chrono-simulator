@@ -32,7 +32,7 @@
  * Description: Minimum jerk piecewise polynomial trajectory which works with the minjerkpoly module of matlab.
  *              Inherits the trajectorybase API.
  * 
- * GitHub:    https://github.com/girimugundankumar/acsl-physics-sim.git
+ * GitHub:    https://github.com/andrealaffly/acsl-chrono-simulator.git
  **********************************************************************************************************************/
 
 #include "piecewise-polynomial-trajectory.hpp"

@@ -31,7 +31,7 @@
  * 
  * Description: Main include file for the acsl physics simulator
  * 
- * GitHub:    https://github.com/girimugundankumar/acsl-physics-sim.git
+ * GitHub:    https://github.com/andrealaffly/acsl-chrono-simulator.git
  **********************************************************************************************************************/
 
 #include "sim-main.hpp"

@@ -32,7 +32,7 @@
  * Description: The brains of the acsl physics simulator. This file is responsible for running the simulation mode
  *              (HIL, SIL, MIL simulations) and loading the appropirate m_uav into the simulation.
  * 
- * GitHub:    https://github.com/girimugundankumar/acsl-physics-sim.git
+ * GitHub:    https://github.com/andrealaffly/acsl-chrono-simulator.git
  **********************************************************************************************************************/
 
 #include "sim-bridge.hpp"
@@ -130,6 +130,11 @@ void simbridge::ConfigureSimulatorFromConfig()
     this->motor_disturbance.affected_motor = config_file["motor_disturbances"]["affected_motor"].as_int();
     this->motor_disturbance.time_of_disturbance = static_cast<double>(config_file["motor_disturbances"]["time_of_disturbance"].as_float());
     this->motor_disturbance.total_efficiency = static_cast<double>(config_file["motor_disturbances"]["total_efficiency"].as_float());
+
+    // Rigid-body mode applies thrust and moments at the COM, so there are no individual motors to degrade
+    if (this->treat_as_rigid_body && this->motor_disturbance.reduce_efficiency) {
+        _message_::SIMULATOR_WARNING("[SIMBRG]: MOTOR EFFICIENCY DISTURBANCE IS IGNORED IN RIGID-BODY MODE (treat_as_rigid_body = true)");
+    }
 
     // ------------------------------------------------------------------------
     // STEP 4.3 – Extract the origin setting for the UAV
@@ -357,6 +362,9 @@ void simbridge::ConfigureSimulatorFromConfig()
     //    - Pass in the logger for logging.
     // ------------------------------------------------------------------------
     this->m_ctrl = available_controllers.createSelectedController(this->active_platform, this->m_logger, *this->m_trj);
+    if (!this->m_ctrl) {
+        _message_::SIMULATOR_ERROR("[SIMBRG]: SELECTED CONTROLLER IS NOT IMPLEMENTED IN createSelectedController (sim-controllers.hpp)");
+    }
 
     // ------------------------------------------------------------------------
     // STEP 8.3 – Checks for aerodynamics

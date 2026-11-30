@@ -31,7 +31,7 @@
  * 
  * Description: Header only file to include all the trajectory modules.
  * 
- * GitHub:    https://github.com/girimugundankumar/acsl-physics-sim.git
+ * GitHub:    https://github.com/andrealaffly/acsl-chrono-simulator.git
  **********************************************************************************************************************/
 
 #ifndef SIM_TRAJ_SELECTION_HPP_

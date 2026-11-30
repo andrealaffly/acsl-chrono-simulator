@@ -32,7 +32,7 @@
  * Description: Header file for the loading up the coefficients of the NACA0012 airfoil. The computation for these
  *              can be found in the matlab-scripts folder.
  * 
- * GitHub:    https://github.com/girimugundankumar/acsl-physics-sim.git
+ * GitHub:    https://github.com/andrealaffly/acsl-chrono-simulator.git
  **********************************************************************************************************************/
 #ifndef NACA0012_HPP_
 #define NACA0012_HPP_

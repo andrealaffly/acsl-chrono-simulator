@@ -31,7 +31,7 @@
  * 
  * Description: Implementation of various adaptive laws.
  * 
- * GitHub:    https://github.com/girimugundankumar/acsl-physics-sim.git
+ * GitHub:    https://github.com/andrealaffly/acsl-chrono-simulator.git
  **********************************************************************************************************************/
 
 #ifndef ADAPTIVE_LAWS_HPP_
@@ -253,7 +253,9 @@ namespace _adaptive_laws_hybrid_
     // std::cout << "integral_eQe: " << integral_eQe << std::endl;
     // std::cout << "summation_hybrid_P: " << summation_hybrid_P << std::endl;
 
-    if (integral_eQe >= summation_hybrid_P)
+    // ePe > 0 guards the reset against exact zero tracking error (pow(0, -1/alpha) and 0/0 below);
+    // not reachable in practice, kept as a safety net.
+    if (integral_eQe >= summation_hybrid_P && ePe > 0.0)
     {
       // Update reset time
       time_of_last_trajectory_reset = time_now;

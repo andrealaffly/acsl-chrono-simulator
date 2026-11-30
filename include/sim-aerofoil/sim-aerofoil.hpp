@@ -32,20 +32,20 @@
  * Description:
  *   Generic airfoil base class providing a unified interface for aerodynamic
  *   coefficient evaluation (CL, CD, CM). The class loads airfoil-specific
- *   CoeffModel data based on an enum AirfoilType and exposes a simple api:
+ *   CoeffModel data based on an enum AirFoilType and exposes a simple api:
  *
- *       computeCL(alpha), computeCD(alpha), computeCM(alpha)
+ *       ComputeCL(alpha), ComputeCD(alpha), ComputeCM(alpha)
  *
  *   The numerical data for each airfoil is defined in separate headers
- *   (e.g., NACA0012.hpp), which only depend on aero_coeff_model.hpp and not
+ *   (e.g., NACA0012.hpp), which only depend on sim-aerofoil-coeff-base.hpp and not
  *   on this class, thereby avoiding circular dependencies.
  *
  * Usage:
- *   - Construct with AirfoilType::NACA0012 to load that dataset.
- *   - Construct with AirfoilType::None to disable aerodynamic modeling.
+ *   - Construct with AirFoilType::NACA0012 to load that dataset.
+ *   - Construct with AirFoilType::NONE to disable aerodynamic modeling.
  *
  * 
- * GitHub:    https://github.com/girimugundankumar/acsl-physics-sim.git
+ * GitHub:    https://github.com/andrealaffly/acsl-chrono-simulator.git
  **********************************************************************************************************************/
 
 #ifndef SIM_AIRFOIL_HPP_
@@ -86,7 +86,7 @@ namespace _aerofoil_
 // =====================================================================================================================
 // ADD AEROFOILS ENUM TYPE HERE THAT ARE USED TO LOAD THE RIGHT MODULE IN FOR THE RIGHT AEROFOIL.
 // 
-// Enum: AirfoilType
+// Enum: AirFoilType
 //
 // Purpose:
 //   Enumerates the supported airfoil datasets that can be loaded into simairfoil.
@@ -108,8 +108,8 @@ enum class AirFoilType {
 //
 //   This class:
 //     - Stores three CoeffModel instances (CL, CD, CM).
-//     - Provides evaluation methods computeCL/CD/CM(alpha).
-//     - Loads airfoil-specific data based on AirfoilType via load_from_enum.
+//     - Provides evaluation methods ComputeCL/CD/CM(alpha).
+//     - Loads airfoil-specific data based on AirFoilType via load_from_enum.
 // =====================================================================================================================
 class simairfoil
 {
@@ -155,13 +155,13 @@ class simairfoil
     // Setter function for the airfoil load boolean
     void SetAeroFoilAbsent() { this->has_airfoil_ = false; }
 
-    // Flag indicating whether an airfoil has been loaded (false for AirfoilType::None).
+    // Flag indicating whether an airfoil has been loaded (false for AirFoilType::NONE).
     bool has_airfoil_ = false;
 
     // Generic evaluation of y(x) = (A * B(x))^T * V(x) for a given model.
     static double eval(const CoeffModel& model, double x);
 
-    // Load CL/CD/CM models from the requested AirfoilType.
+    // Load CL/CD/CM models from the requested AirFoilType.
     void load_from_enum(AirFoilType type);
 };
 

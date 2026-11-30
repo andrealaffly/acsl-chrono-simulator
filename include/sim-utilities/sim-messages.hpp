@@ -31,7 +31,7 @@
  * 
  * Description: Header file for displaying messages in the simulator.
  * 
- * GitHub:    https://github.com/girimugundankumar/acsl-physics-sim.git
+ * GitHub:    https://github.com/andrealaffly/acsl-chrono-simulator.git
  **********************************************************************************************************************/
 
 #ifndef SIM_MESSAGES_HPP_

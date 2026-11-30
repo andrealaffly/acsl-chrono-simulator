@@ -31,7 +31,7 @@
  * 
  * Description: Class file for the uav baseclass
  * 
- * GitHub:    https://github.com/girimugundankumar/acsl-physics-sim.git
+ * GitHub:    https://github.com/andrealaffly/acsl-chrono-simulator.git
  **********************************************************************************************************************/
 
 #ifndef SIM_UAV_TPP_
@@ -57,7 +57,7 @@ namespace _uav_
 //   1. Create the reference body for the NED frame.
 //   2. Make it fixed (immovable).
 //   3. Position it at the world origin.
-//   4. Orient it correctly so the Chrono world (ENU) frame aligns as expected
+//   4. Orient it correctly so the Chrono world frame (Y-up: x = North, y = Up, z = East) aligns as expected
 //      with the UAV's NED convention.
 //   5. Add it to the simulation system.
 //
@@ -88,7 +88,7 @@ void simuav<nop>::SetupInertialNEDFrame()
     // ------------------------------------------------------------------------
     // STEP 4 – Orient the frame to define NED relative to Chrono global frame
     //   - Use conversion utility to get the appropriate quaternion orientation.
-    //   - Ensures NED axes map correctly to Chrono frame (usually ENU by default)
+    //   - Ensures NED axes map correctly to the Chrono Y-up world frame (x = North, y = Up, z = East)
     // ------------------------------------------------------------------------
     InertialFrameNED->SetRot(::_shared_::_transformations_::GetChronoOrientaitonFromNED());
 
@@ -1642,6 +1642,8 @@ void simuav<nop>::SetActuator(size_t idx, double thrust, double torque, double r
 template <int nop>
 void simuav<nop>::SetThrustSetPoint(size_t idx, double thrustSP)
 {
+    this->CheckUAVPropRequest(idx);   // validate the 1-based index before touching motors[idx - 1]
+
     // Check if the vectors are not empty
     if (motors[idx - 1].norm2newt.size() == 0) 
     { _message_::SIMULATOR_ERROR("[SIMUAV]: THRUST NORMAL VALUE TO NEWTON POLYNOMIAL NOT CONFIGURED"); }

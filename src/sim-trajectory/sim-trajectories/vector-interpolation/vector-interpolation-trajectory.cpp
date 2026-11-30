@@ -32,7 +32,7 @@
  * Description: Vector Interpolation trajectory which works with the transform_trajectory module of matlab. Inherits 
  *              the trajectorybase API.
  * 
- * GitHub:    https://github.com/girimugundankumar/acsl-physics-sim.git
+ * GitHub:    https://github.com/andrealaffly/acsl-chrono-simulator.git
  **********************************************************************************************************************/
 
 #include "vector-interpolation-trajectory.hpp"

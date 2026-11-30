@@ -32,7 +32,7 @@
  * 
  * Description: Derived UAV class for the simulated x8.
  * 
- * GitHub:    https://github.com/xavier1cas/acsl-chrono-simulator.git
+ * GitHub:    https://github.com/andrealaffly/acsl-chrono-simulator.git
  **********************************************************************************************************************/
 
 #include "sim-x8.hpp"

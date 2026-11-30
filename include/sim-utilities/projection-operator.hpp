@@ -33,7 +33,7 @@
  *              For reference: A. L'Afflitto, "Notes on Adaptive Control and Estimation", Springer, Sec. 3.5. or
  *              E. Lavretsky, K. Wise, "Robust and Adaptive Control", Springer 2013, Sec. 11.4
  * 
- * GitHub:    https://github.com/girimugundankumar/acsl-physics-sim.git
+ * GitHub:    https://github.com/andrealaffly/acsl-chrono-simulator.git
  **********************************************************************************************************************/
 
 #ifndef PROJECTION_OPERATOR_HPP

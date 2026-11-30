@@ -31,7 +31,7 @@
  * 
  * Description: Header file for the common tempalted helper functions that are needed by the simulator
  * 
- * GitHub:    https://github.com/girimugundankumar/acsl-physics-sim.git
+ * GitHub:    https://github.com/andrealaffly/acsl-chrono-simulator.git
  **********************************************************************************************************************/
 
 #ifndef SIM_TEMPLATED_HELPERS_HPP_
@@ -152,7 +152,7 @@ namespace _compute_
  *   The coefficient vector should be ordered from highest degree term to lowest.
  *   For example, for coefficients [a, b, c], the polynomial is \( a x^2 + b x + c \).
  *
- *   Uses Horner's rule, summing each term: result = c0 * x^n + c1 * x^{n-1} + ... + cn.
+ *   Sums each term directly: result = c0 * x^n + c1 * x^{n-1} + ... + cn.
  *
  * @note Example usage:
  *   Eigen::VectorXd coeffs(3); coeffs << 1, -2, 1; // x^2 - 2x + 1

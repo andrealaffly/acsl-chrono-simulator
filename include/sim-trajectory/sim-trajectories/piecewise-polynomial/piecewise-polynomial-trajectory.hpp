@@ -37,7 +37,7 @@
  *              velocity/acceleration are placeholders (identity quaternion, zeros) that keep the trajectory API
  *              consistent with the vector-interpolation module. They are not meant to be used with this module.
  * 
- * GitHub:    https://github.com/girimugundankumar/acsl-physics-sim.git
+ * GitHub:    https://github.com/andrealaffly/acsl-chrono-simulator.git
  **********************************************************************************************************************/
 
 #ifndef PIECEWISE_POLYNOMIAL_TRAJECTORY_HPP_

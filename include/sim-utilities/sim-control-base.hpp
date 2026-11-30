@@ -33,7 +33,7 @@
  *              is platform agnostic. It has the same input and the output. Input - States at time t. Output - Control
  *              action at time t.
  * 
- * GitHub:    https://github.com/girimugundankumar/acsl-physics-sim.git
+ * GitHub:    https://github.com/andrealaffly/acsl-chrono-simulator.git
  **********************************************************************************************************************/
 
 #ifndef SIM_CONTROL_BASE_HPP_

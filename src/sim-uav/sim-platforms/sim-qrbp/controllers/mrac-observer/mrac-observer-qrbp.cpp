@@ -33,7 +33,7 @@
  *              functionality that is to be used for all control algorithms. Also contains the code for 
  *              the adaptive observer.
  * 
- * GitHub:    https://github.com/girimugundankumar/acsl-physics-sim.git
+ * GitHub:    https://github.com/andrealaffly/acsl-chrono-simulator.git
  **********************************************************************************************************************/
 
 #include "mrac-observer-qrbp.hpp"
@@ -909,6 +909,9 @@ void mrac_observer::compute_rotational_control()
 	cim.u(1) = cim.tau_rot(0);
 	cim.u(2) = cim.tau_rot(1);
 	cim.u(3) = cim.tau_rot(2);												
+
+	// Pass [thrust; mx; my; mz] to the rigid-body debug path (debug.treat_as_rigid_body)
+	com_u = cim.u;
 }
 
 // Function to compute the normalized thrusts

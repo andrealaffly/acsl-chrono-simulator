@@ -37,7 +37,7 @@
  *              For reference: G. M. Kumar, X. E. Casanova Pabon, A. L'Afflitto, "Interconnected Nonlinear MPC and
  *              Hybrid MRAC with Applications to Multi-Rotor UAVs".
  *
- * GitHub:    https://github.com/girimugundankumar/acsl-physics-sim.git
+ * GitHub:    https://github.com/andrealaffly/acsl-chrono-simulator.git
  **********************************************************************************************************************/
 
 #ifndef NMPC_HYBRID_QUADM_HPP_

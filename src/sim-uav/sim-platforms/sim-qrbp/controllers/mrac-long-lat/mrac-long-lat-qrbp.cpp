@@ -32,7 +32,7 @@
  * Description: MRAC with longitudinal and lateral dynamics for the QRBP. Inherts the class controller_base for the basic 
  *              functionality that is to be used for all control algorithms.
  * 
- * GitHub:    https://github.com/girimugundankumar/acsl-physics-sim.git
+ * GitHub:    https://github.com/andrealaffly/acsl-chrono-simulator.git
  **********************************************************************************************************************/
 
 #include "mrac-long-lat-qrbp.hpp"

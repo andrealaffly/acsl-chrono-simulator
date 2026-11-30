@@ -32,7 +32,7 @@
  * Description: MRAC with geometric and angular velocities for the X8. Inherts the class controller_base for the
  *              basic functionality that is to be used for all control algorithms.
  * 
- * GitHub:    https://github.com/xavier1cas/acsl-chrono-simulator.git
+ * GitHub:    https://github.com/andrealaffly/acsl-chrono-simulator.git
  **********************************************************************************************************************/
 
 #include "mrac-geometric-x8.hpp"
@@ -623,6 +623,9 @@ void mrac_geometric::compute_rotational_control()
     cim.u(1) = cim.tau_rot(0);
     cim.u(2) = cim.tau_rot(1);
     cim.u(3) = cim.tau_rot(2);
+
+    // Pass [thrust; mx; my; mz] to the rigid-body debug path (debug.treat_as_rigid_body)
+    com_u = cim.u;
 }
 
 // Function to compute the normalized thrusts

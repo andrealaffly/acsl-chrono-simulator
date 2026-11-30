@@ -31,7 +31,7 @@
  * 
  * Description: Header only file to include all the platforms' controllers.
  * 
- * GitHub:    https://github.com/girimugundankumar/acsl-physics-sim.git
+ * GitHub:    https://github.com/andrealaffly/acsl-chrono-simulator.git
  **********************************************************************************************************************/
 
 #ifndef SIM_CONTROLLERS_HPP_
@@ -63,8 +63,8 @@
 
   Notes:
     - Keep includes grouped and sorted alphabetically for maintainability.
-    - This file is intentionally limited to includes and the **controllers** struct —
-      no functional or simulation logic belongs here.
+    - This file holds the controller includes and the **controllers** struct, which owns
+      selection validation (validateExclusiveSelection) and construction (createSelectedController).
 ==================================================================================================================== */
 
 
@@ -222,7 +222,9 @@ struct controllers
     //
     // Returns:
     //   std::unique_ptr<controller_base> to the newly created controller.
-    //   Returns nullptr if selection is invalid or not implemented.
+    //   An invalid selection (none, more than one, or wrong platform) stops the simulator
+    //   in validateExclusiveSelection. Returns nullptr only if the selected controller has
+    //   no branch below (not implemented); the bridge then stops with an error.
     //
     // Workflow:
     //   1. Calls validateExclusiveSelection(platform) to verify the selection,
@@ -233,7 +235,7 @@ struct controllers
     //   4. Returns a base-class pointer for polymorphic control.
     //
     // Notes:
-    //   - Return nullptr for unimplemented controller types or mismatches.
+    //   - Returns nullptr only for a selected controller with no branch below.
     // -------------------------------------------------------------------------
     std::unique_ptr< ::_acsl_::_control_::controller_base >
     createSelectedController(std::string platform,

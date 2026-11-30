@@ -32,7 +32,7 @@
  * 
  * Description: Derived environment class for the simulated flat surface.
  * 
- * GitHub:    https://github.com/girimugundankumar/acsl-physics-sim.git
+ * GitHub:    https://github.com/andrealaffly/acsl-chrono-simulator.git
  **********************************************************************************************************************/
 
 #include "sim-flat.hpp"

@@ -32,7 +32,7 @@
  * Description: Header file for mrac geometric controller with non-adaptive error bounding controll input 
  *              for the medium quadcopter.
  * 
- * GitHub:    https://github.com/xavier1cas/acsl-chrono-simulator.git
+ * GitHub:    https://github.com/andrealaffly/acsl-chrono-simulator.git
  **********************************************************************************************************************/
 
 #ifndef MRAC_GEOMETRIC_NA_EBCI_QUADM_HPP_

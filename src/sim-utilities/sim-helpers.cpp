@@ -31,7 +31,7 @@
  * 
  * Description: cpp file for the common helper functions that are needed by the simulator
  * 
- * GitHub:    https://github.com/girimugundankumar/acsl-physics-sim.git
+ * GitHub:    https://github.com/andrealaffly/acsl-chrono-simulator.git
  **********************************************************************************************************************/
 
 #include "sim-helpers.hpp"
@@ -55,16 +55,16 @@ namespace _transformations_
 // Converts vector from NED to Chrono global frame using a 90-degree rotation about X.
 chrono::ChVector3<> GetChronoPosFromNED(const chrono::ChVector3<>& nedpos)
 {
-    // Chrono uses 90° rot about X to match NED <-> ENU
+    // 90° rot about X maps NED (N, E, D) to the Chrono world frame (Y-up: x = North, y = Up, z = East)
     chrono::ChQuaternion<> RotChABSFrametoNEDFrame = chrono::QuatFromAngleX(chrono::CH_PI_2);
-    // Rotate the input vector to global ENU frame
+    // Rotate the input vector to the Chrono world frame
     return RotChABSFrametoNEDFrame.Rotate(nedpos);
 }
 
 // Converts quaternion from NED to Chrono global frame.
 chrono::ChQuaternion<> GetChronoOrientaitonFromNED(const chrono::ChQuaternion<>& q_ned)
 {
-    // 90° rotation about X to convert orientation (ENU <-> NED)
+    // 90° rotation about X to convert orientation (NED -> Chrono Y-up world)
     chrono::ChQuaternion<> q_rot = chrono::QuatFromAngleX(chrono::CH_PI_2);
     chrono::ChQuaternion<> q_result;
     q_result.Cross(q_ned, q_rot);  // Quaternion multiplication: q_ned * q_rot
@@ -82,7 +82,7 @@ chrono::ChVector3<> GetNEDPosFromChrono(const chrono::ChVector3<>& pos_chrono)
 // Converts quaternion from Chrono global frame to NED orientation.
 chrono::ChQuaternion<> GetNEDOrientationFromChrono(const chrono::ChQuaternion<>& q_chrono)
 {
-    // Inverse 90° rotation about X for ENU->NED conversion
+    // Inverse 90° rotation about X for Chrono Y-up world -> NED conversion
     chrono::ChQuaternion<> q_rot = chrono::QuatFromAngleX(-chrono::CH_PI_2);
     chrono::ChQuaternion<> q_result;
     q_result.Cross(q_chrono, q_rot);  // Quaternion multiplication: q_chrono * q_rot

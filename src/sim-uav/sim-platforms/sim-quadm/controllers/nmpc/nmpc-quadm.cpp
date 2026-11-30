@@ -45,7 +45,7 @@
  *                  3. Gauss-Newton/iLQR: rollout, then backward pass + line search up to max_iterations times
  *                  4. Apply the first planned motor thrusts, then shift the plan as the next warm start
  *
- * GitHub:    https://github.com/girimugundankumar/acsl-physics-sim.git
+ * GitHub:    https://github.com/andrealaffly/acsl-chrono-simulator.git
  **********************************************************************************************************************/
 
 #include "nmpc-quadm.hpp"

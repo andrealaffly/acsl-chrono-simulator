@@ -31,7 +31,7 @@
  * 
  * Description: Header file for the common logger class that is then used to instantiate the logging
  * 
- * GitHub:    https://github.com/girimugundankumar/acsl-physics-sim.git
+ * GitHub:    https://github.com/andrealaffly/acsl-chrono-simulator.git
  **********************************************************************************************************************/
 
 #ifndef SIM_LOGGER_HPP_

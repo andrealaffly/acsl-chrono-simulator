@@ -31,7 +31,7 @@
  * 
  * Description: Header file for the uav baseclass
  * 
- * GitHub:    https://github.com/girimugundankumar/acsl-physics-sim.git
+ * GitHub:    https://github.com/andrealaffly/acsl-chrono-simulator.git
  **********************************************************************************************************************/
 
 #ifndef SIM_UAV_HPP_
@@ -238,7 +238,7 @@ struct propstruct {
 //   frame         - Frame / location of the motor. Needs the marker location
 //                   from the CAD model export.
 //   rotation_dir  - Propeller rotation direction integer (+1 = CCW, -1 = CW;
-//                   use values from _acsl_::_uav_::_rotation_dir_).
+//                   use values from _acsl_::_uav_::_motor_dir_).
 //   norm2newt     - Polynomial vector to compute the thrust in N from a
 //                   normalized thrust [0-1] value.
 //   newt2norm     - Polynomial vector to compute the normalized thrust [0-1]
