@@ -455,16 +455,17 @@ void simuav<nop>::ConfigureUAVPropInitRot(size_t idx, chrono::ChQuaternion<> rot
 
 
 // =========================================================================================================
-// ConfigureUAVPropMass(mass)
+// ConfigureUAVPropMass(idx, mass)
 //
 // Purpose:
-//   Set the mass for all propellers in the UAV.
+//   Set the mass of one propeller.
 // 
 // Parameters:
-//   mass - Mass value to assign to each propeller (kg).
+//   idx  - 1-based propeller index (checked against the propeller count).
+//   mass - Mass value to assign to that propeller (kg).
 // 
 // Notes:
-//   - Sets mass uniformly for all propellers prior to simulation.
+//   - Call once per propeller prior to simulation.
 // =========================================================================================================
 template <int nop>
 void simuav<nop>::ConfigureUAVPropMass(size_t idx, double mass)
@@ -1030,7 +1031,8 @@ void simuav<nop>::InitiateUAVMotors()
         motors[idx].torque->SetMode(chrono::ChForce::ForceType::TORQUE);        // It is of the type torque
         motors[idx].torque->SetFrame(chrono::ChForce::ReferenceFrame::BODY);    // It is applied in the body frame
         // Compute the axis around which the backtorque is applied.
-        // CCW : -Z NED | CW : Z NED
+        // Reaction torque on the chassis opposes the prop spin (spin seen from above, NED z down):
+        // CW : -Z NED | CCW : +Z NED
         if (motors[idx].spin_dir == _motor_dir_::CW)
         {
             motors[idx].torque->SetRelDir(chrono::ChVector3d(0,0,-1));
@@ -1228,7 +1230,8 @@ void simuav<nop>::ConfigureUAVAeroSurfaces(std::vector<aerodynamicsurfacestruct>
             lift_force->SetFrame(chrono::ChForce::ReferenceFrame::BODY);
             drag_force->SetFrame(chrono::ChForce::ReferenceFrame::BODY);
 
-            // Set the direction of force in each body frame:
+            // Set the zero-angle-of-attack direction of each force in the body frame
+            // (the wing update rotates both with the local relative wind every step):
             // For example, for a tailsitter
             //   - Lift acts along -X (negative body X axis).
             //   - Drag acts along +Z (positive body Z axis).
@@ -1948,6 +1951,26 @@ void simuav<nop>::SetUAVAeroSurfaceLiftDrag()
             // Apply the lift and drag forces to the body.
             surface.aero_surf_drag_forces[i]->SetMforce(surface.surf_aero_drag[i]);
             surface.aero_surf_lift_forces[i]->SetMforce(surface.surf_aero_lift[i]);
+
+            // ----------------------------------------------------------------------------------------
+            // STEP 3.12 – Point lift and drag along the local relative wind (wind axes)
+            //   - The configured lift/drag directions are the zero-angle-of-attack directions.
+            //   - Section plane = plane of those two directions (spanwise flow is ignored).
+            //   - Drag acts opposite to the in-plane velocity; lift is perpendicular to it, rotated
+            //     from the configured lift direction. At alpha = 0 this equals the configured directions.
+            //   - Directions are in the chassis body frame (the frame the forces are defined in).
+            // ----------------------------------------------------------------------------------------
+            const chrono::ChVector3d lift_dir_0 = surface.lift_force_relative_vector.GetNormalized();
+            const chrono::ChVector3d drag_dir_0 = surface.drag_force_relative_vector.GetNormalized();
+            const chrono::ChVector3d span_dir   = lift_dir_0.Cross(drag_dir_0).GetNormalized();
+            const chrono::ChVector3d vel_chassis = this->GetUAVChassis().body->GetRotMat().transpose() * vel_abs;
+            const chrono::ChVector3d vel_section = vel_chassis - span_dir * vel_chassis.Dot(span_dir);
+            if (vel_section.Length2() > 1e-12) {   // no airflow: keep the last directions (forces are zero anyway)
+                const chrono::ChVector3d drag_dir = -vel_section.GetNormalized();
+                const chrono::ChVector3d lift_dir = (lift_dir_0 - drag_dir * lift_dir_0.Dot(drag_dir)).GetNormalized();
+                surface.aero_surf_drag_forces[i]->SetRelDir(drag_dir);
+                surface.aero_surf_lift_forces[i]->SetRelDir(lift_dir);
+            }
         
         }
 

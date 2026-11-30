@@ -906,7 +906,7 @@ void simx8::ConfigureX8Aerodynamics()
 }
 
 
-// Unique function that initiates and attaches the payload to the tailsitter
+// Unique function that initiates and attaches the payload to the X8
 void simx8::ConfigureX8Payload()
 {
     // Initialize the box body
