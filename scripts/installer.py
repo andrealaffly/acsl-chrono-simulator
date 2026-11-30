@@ -124,7 +124,7 @@ class ComponentInstallError(InstallerError):
 
 # --- General-purpose helpers ---------------------------------------------
 def build_jobs() -> int:
-    """Use one fewer CPU than the host reports, while retaining at least one job."""
+    """Use two fewer CPUs than the host reports, while retaining at least one job."""
     return max(1, (os.cpu_count() or 1) - 2)
 
 
@@ -853,7 +853,7 @@ class InstallerUI:
             "Project Chrono",
             "Final configuration is complete",
             (
-                "Project Chrono 9.0.0 is configured and ready to compile. "
+                "Project Chrono 9.0.1 is configured and ready to compile. "
                 "Select Go ahead and compile to build it now."
             ),
         )
@@ -869,7 +869,7 @@ class InstallerUI:
         tk.Label(
             panel,
             text=(
-                "PROJECT CHRONO 9.0.0 READY\n\n"
+                "PROJECT CHRONO 9.0.1 READY\n\n"
                 f"Build directory:\n{build_directory}\n\n"
                 f"The installer will run:\n"
                 f"cmake --build . --parallel {build_jobs()}"
@@ -1895,7 +1895,7 @@ def build_project_chrono_ui(ui: InstallerUI) -> bool:
 
     ui.begin_work_screen(
         "Project Chrono",
-        "Compiling Project Chrono 9.0.0",
+        "Compiling Project Chrono 9.0.1",
         (
             "Compiling the configured Release build with the same parallel "
             "job limit used throughout the installer.\n\n"
@@ -1918,7 +1918,7 @@ def build_project_chrono_ui(ui: InstallerUI) -> bool:
 
     return ui.finish_work_screen(
         "PROJECT CHRONO BUILD COMPLETE\n\n"
-        "Project Chrono 9.0.0 compiled successfully.\n\n"
+        "Project Chrono 9.0.1 compiled successfully.\n\n"
         "The simulator is ready for the final installation step."
     )
 

@@ -516,7 +516,8 @@ class GeneticAlgorithmPage(Page):
             message = ga.recover_stale_lock()
             if message:
                 self._console.write(message + "\n")
-                dialogs.show_warning(self.shell.root, "Gains restored", message)
+                title = "Gains restored" if message.startswith("Restored") else "GA lock cleared — gains NOT restored"
+                dialogs.show_warning(self.shell.root, title, message)
         except ga.StoreError as error:
             self._console.write(f"{error}\n")
 

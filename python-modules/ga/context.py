@@ -167,7 +167,7 @@ class SimContext:
 
     @property
     def wrapper_log_dir(self) -> Path:
-        """Where wrapper-mode runs log: sim-log/<platform>/wrapper/<date>/run_N/."""
+        """Where wrapper-mode runs log: sim-log/<platform>/wrapper/batch_NNN/run_N/."""
         return SIM_LOG_DIR / self.platform / "wrapper"
 
     @property

@@ -63,10 +63,9 @@
 #
 #     Two save paths:
 #       - Each tab's own "Save <file>" button writes that file in place.
-#       - The top "Save All" button asks for a name and writes every config
-#         file into a new config/<name>/ folder, leaving the active
-#         config/*.yaml files untouched -- a way to snapshot a configuration
-#         set without overwriting what's currently live.
+#       - The top "Save Mission" button asks for a name, writes all current
+#         edits to the active config/*.yaml files, then copies that set into
+#         config/<name>/ as a mission that Load Mission can restore later.
 ###############################################################################
 
 from __future__ import annotations
