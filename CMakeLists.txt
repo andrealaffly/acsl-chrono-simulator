@@ -79,8 +79,8 @@ project(acsl_physics_sim)
 # following variable is set to true (ON) or false (OFF):
 # CHRONO_[COMPONENT]_FOUND
 # 
-# In this example, we only request the Irrlicht module (required)
-# and, for demonstration purposes, the PardisoMKL module (optional)
+# This project requires the Irrlicht and VSG modules (both renderers are
+# compiled in) and requests PardisoMKL as optional.
 #--------------------------------------------------------------
 
 LIST(APPEND CMAKE_PREFIX_PATH "${CMAKE_INSTALL_PREFIX}/../Chrono/lib")
@@ -117,12 +117,11 @@ find_package(Chrono
              CONFIG)
 
 #--------------------------------------------------------------
-# Return now if Chrono or a required component was not found.
+# Stop with an error if Chrono or a required component was not found.
 #--------------------------------------------------------------
 
 if (NOT Chrono_FOUND)
-  message("Could not find Chrono or one of its required modules")
-  return()
+  message(FATAL_ERROR "Could not find Chrono or one of its required modules (Irrlicht, VSG). Run the installer to build Chrono.")
 endif()
 
 if (NOT Boost_FOUND)
@@ -136,7 +135,7 @@ endif()
 # as the one used to build the Chrono libraries.
 #--------------------------------------------------------------
 
-set(CXX_STANDARD_REQUIRED ON)
+set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_CXX_STANDARD ${CHRONO_CXX_STANDARD})
 
 #--------------------------------------------------------------

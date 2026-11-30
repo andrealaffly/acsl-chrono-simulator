@@ -41,7 +41,7 @@
 #     a Quit Simulation control that's only enabled while build/acsl_sim (Run)
 #     or scripts/wrapper.py (Run Wrapper) is actually running.
 #
-#       Build        - runs `make` in build/.
+#       Build        - runs `cmake ..` then `make` in build/.
 #       Clean        - deletes every generated file/directory under build/
 #                      except .gitignore and .gitkeep (asks for confirmation
 #                      first).
@@ -215,12 +215,9 @@ class SimulatorPage(Page):
         self._set_busy("build")
         self.shell.set_status("Building...")
 
-        # Clean removes CMakeCache.txt along with everything else, so the
-        # next build needs to re-run cmake before make has anything to build.
-        steps = []
-        if not (self.build_dir / "CMakeCache.txt").is_file():
-            steps.append(["cmake", ".."])
-        steps.append(["make", f"-j{os.cpu_count() or 1}"])
+        # Always configure first: it is quick on an existing tree, and it lets a
+        # build recover after a failed configure once the missing prerequisite is fixed.
+        steps = [["cmake", ".."], ["make", f"-j{os.cpu_count() or 1}"]]
         self._console.run_steps(steps, self.build_dir, self._on_build_exit)
 
     def _on_build_exit(self, returncode: int) -> None:

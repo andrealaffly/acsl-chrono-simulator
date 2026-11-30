@@ -1091,13 +1091,18 @@ class InstallerUI:
         return result["add"] and not self._exit_requested
 
     # Final ROS 2 summary screen showing install/bashrc outcome.
-    def ros_complete_screen(self, distribution: str, bashrc_added: bool) -> bool:
+    def ros_complete_screen(self, distribution: str, bashrc_added: bool, bashrc_present: bool) -> bool:
         self._clear_card()
         self.status_var.set("ROS 2 complete")
         result = {"continue": False}
         self._heading("ROS 2", f"ROS 2 {distribution.title()} is ready", "The ROS 2 base environment is available for the ACSL workflow.")
         details = f"ROS 2 {distribution.title()} is installed.\n\nEnvironment script:\nsource /opt/ros/{distribution}/setup.bash"
-        details += "\n\nThe environment script was added to your .bashrc." if bashrc_added else "\n\nSource the environment script manually in each terminal."
+        if bashrc_added:
+            details += "\n\nThe environment script was added to your .bashrc. Open a new terminal before launching the GUI."
+        elif bashrc_present:
+            details += "\n\nThe environment script is already in your .bashrc."
+        else:
+            details += "\n\nSource the environment script manually in each terminal, including before launching the GUI."
         panel = tk.Frame(self.card, bg=self.GREEN_DARK, highlightbackground=self.GREEN_BORDER, highlightthickness=1)
         panel.pack(fill="x", pady=(24, 0))
         label = tk.Label(panel, text=details, bg=self.GREEN_DARK, fg="#c8f7d5", font=("DejaVu Sans", 11, "bold"), justify="left", anchor="w", padx=18, pady=18)
@@ -1952,7 +1957,9 @@ def configure_ros2(ui: InstallerUI) -> bool:
         except Exception as error:
             raise ComponentInstallError("ROS 2 shell setup", [], error) from error
 
-    return ui.ros_complete_screen(distribution, bashrc_added)
+    source_line = f"source /opt/ros/{distribution}/setup.bash"
+    bashrc_present = bashrc.is_file() and source_line in bashrc.read_text(encoding="utf-8", errors="replace").splitlines()
+    return ui.ros_complete_screen(distribution, bashrc_added, bashrc_present)
 
 
 # --- Top-level installation flow ---------------------------------------
