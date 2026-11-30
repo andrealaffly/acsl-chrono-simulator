@@ -1279,7 +1279,7 @@ void simbridge::ConfigureHeaders()
         "_alphx_bp", "_alphy_bp", "_alphz_bp",
         "_muIx", "_muIy", "_muIz",
         "_muJx", "_muJy", "_muJz",
-        "_tauJx", "_tauJy", "_tau_Jz"
+        "_tau_Jx", "_tau_Jy", "_tau_Jz"
     };
 
     // ------------------------------------------------------------------------

@@ -39,7 +39,7 @@
 #     Scores one simulator run from its controller log. Only the outer loop
 #     is scored, with three objectives (all to be minimized):
 #
-#       position - RMS over time of ||position error||          [m]
+#       position - RMS over time of ||position error||          [m]  (plant - user trajectory)
 #       velocity - RMS over time of ||velocity error||          [m/s]
 #       effort   - RMS of every motor's saturated normalized
 #                  thrust, over all motors and samples           [0-1]
@@ -167,8 +167,9 @@ def compute_metrics(log: ControllerLog, spec: ColumnSpec, settings: MetricSettin
     """Measure one run. The log must already have passed check_columns."""
     thrust_columns, _ = find_thrust_columns(log.columns, spec.thrust_pattern)
     time = log.column(spec.time)
-    position_error = log.columns_array(spec.position_error)
-    velocity_error = log.columns_array(spec.velocity_error)
+    # Tracking error against the user trajectory (plant - user), for every controller.
+    position_error = log.columns_array(spec.position) - log.columns_array(spec.position_reference)
+    velocity_error = log.columns_array(spec.velocity) - log.columns_array(spec.velocity_reference)
     thrust = log.columns_array(thrust_columns)
 
     # A sample is "finite" if every scored value in it is a real number.

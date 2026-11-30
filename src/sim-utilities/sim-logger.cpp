@@ -98,7 +98,7 @@ void simlog::ConfigureLogDirectory()
 //
 // Notes:
 //   - Only "phy-config.yaml", "sim-config.yaml", and "vis-config.yaml" are copied per run.
-//   - Any file or directory creation issues are logged as errors and do not halt subsequent file copies.
+//   - Any file or directory creation or config copy error is fatal: it is reported and the simulator exits.
 //   - Layout enables full reproducibility and traceability for each simulation run.
 //   - Uses std::filesystem for portability and robust error handling.
 // =====================================================================================================================
@@ -170,7 +170,7 @@ void simlog::ConfigureLogDirectorySingleRun()
     // ------------------------------------------------------------------------
     // STEP 7 – Copy config files ("phy-config.yaml", "sim-config.yaml", "vis-config.yaml") to log/config subdir
     //   - Each file is copied with overwrite enabled
-    //   - Every outcome is logged, errors do not halt processing
+    //   - Every outcome is logged; a copy error stops the simulator
     // ------------------------------------------------------------------------
     const char* files_to_copy[] = {"phy-config.yaml", "sim-config.yaml", "vis-config.yaml"};
     std::filesystem::path src_config_dir = "../config";
@@ -219,7 +219,7 @@ void simlog::ConfigureLogDirectorySingleRun()
 //     The settings do not change within a batch (the GA only swaps the gains, which are copied per run).
 //   - The driver (scripts/wrapper.py or the GA) launches this executable directly, so getppid() is the driver's PID
 //     and is the same for every run in a batch. The driver also marks the marker "inactive" when it finishes.
-//   - Any file or directory creation issues are logged as errors and do not halt subsequent file copies.
+//   - Any file or directory creation or config copy error is fatal: it is reported and the simulator exits.
 // =====================================================================================================================
 void simlog::ConfigureLogDirectoryWrapperRun()
 {
@@ -374,7 +374,7 @@ void simlog::ConfigureLogDirectoryWrapperRun()
     // STEP 6 – Copy config files ("phy-config.yaml", "sim-config.yaml", "vis-config.yaml", "wrapper-config.yaml") to the
     //          batch config subdir
     //   - If a file is already present from an earlier run in this batch, skip copying it again
-    //   - Every outcome is logged, errors do not halt processing
+    //   - Every outcome is logged; a copy error stops the simulator
     // ------------------------------------------------------------------------
     const char* files_to_copy[] = {"phy-config.yaml", "sim-config.yaml", "vis-config.yaml", "wrapper-config.yaml"};
     std::filesystem::path src_config_dir = "../config";
