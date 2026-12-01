@@ -37,7 +37,7 @@
 %                                                                             
 % Description: Computes the yaw, yaw_dot, yaw_ddot for the trajectory.
 %
-% GitHub: https://github.com/girimugundankumar/qrbp-unwinding-constraints.git   
+% GitHub: https://github.com/andrealaffly/acsl-chrono-simulator.git   
 %%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
 
 function [yaw, yaw_dot, yaw_ddot] = ComputeYawTrajectory(Vx_coef, Vy_coef, ...

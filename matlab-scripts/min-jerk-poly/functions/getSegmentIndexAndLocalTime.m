@@ -37,7 +37,7 @@
 %                                                                             
 % Description: Adjusts the time to be fed to the various polynomials.
 %
-% GitHub: https://github.com/girimugundankumar/qrbp-unwinding-constraints.git   
+% GitHub: https://github.com/andrealaffly/acsl-chrono-simulator.git   
 %%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
 
 function [t_adjusted,segment] = getSegmentIndexAndLocalTime(time_waypoint_vector,t)

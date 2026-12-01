@@ -143,6 +143,7 @@ def non_dominated(evaluations: list[Evaluation]) -> list[Evaluation]:
     objective at once (a "dominates" b if it is no worse on all objectives
     and strictly better on at least one)."""
     def dominates(a: Evaluation, b: Evaluation) -> bool:
+        """True if a is no worse than b on every objective and better on at least one."""
         return bool(np.all(a.objectives <= b.objectives) and np.any(a.objectives < b.objectives))
     return [e for e in evaluations if not any(dominates(other, e) for other in evaluations if other is not e)]
 
@@ -151,7 +152,10 @@ def non_dominated(evaluations: list[Evaluation]) -> list[Evaluation]:
 # GaSession
 # =============================================================================
 class GaSession:
+    """One tuning session: the baseline dry run, the generation loop, scoring, records and the final
+    Pareto files."""
     def __init__(self, config: dict, ctx: SimContext, codec: GainsCodec, store: GainsStore, files: SessionFiles, runner: SimRunner) -> None:
+        """Read the algorithm, runner and crash settings; scoring is set up later by dry_run()."""
         self.config = config
         self.ctx = ctx
         self.codec = codec
@@ -169,6 +173,8 @@ class GaSession:
         runner_config = config.get("runner") or {}
         self.max_retries = max(0, int(runner_config.get("max_retries", 2)))
         self.repeatability_tolerance = float(runner_config.get("repeatability_tolerance", 0.001))
+        # The baseline only has to get airborne: survive this long (and past the ignored start-up window)
+        self.min_baseline_seconds = float((config.get("crash") or {}).get("baseline_min_flight_seconds", 5.0))
 
         self.scorer: Optional[Scorer] = None          # set by dry_run()
         self.reference: Optional[RunMetrics] = None   # the baseline's metrics, set by dry_run()
@@ -199,17 +205,19 @@ class GaSession:
         """Score one finished run, and report it on the console."""
         assert self.scorer is not None
         metrics, problem = self._read_metrics(result)
+        # A non-zero exit means the simulator stopped before Tmax (error or signal): never a clean run
+        abnormal_exit = result.error is None and result.returncode not in (0, None)
         if result.error is None and not result.gains_match:
             status, metrics = "mismatch", None
         elif metrics is None:
             status = "failed"
         elif metrics.crashed:
             status = "crashed"
-        elif self.scorer.ended_early(metrics):
+        elif abnormal_exit or self.scorer.ended_early(metrics):
             status = "ended_early"
         else:
             status = "ok"
-        objectives = self.scorer.objectives(metrics)
+        objectives = self.scorer.objectives(metrics, abnormal_exit=abnormal_exit)
         evaluation = Evaluation(eval_id, generation, np.asarray(x, dtype=float), status, metrics, objectives,
                                 self.scorer.weighted(objectives), result.run_dir, payload)
 
@@ -225,7 +233,7 @@ class GaSession:
             reporting.warning(f"{eval_id} LOGGED GAINS DON'T MATCH THE CANDIDATE ({where})")
         else:
             reporting.warning(f"{eval_id} FAILED: {problem}")
-        if result.returncode not in (0, None) and status != "failed":
+        if result.returncode not in (0, None):
             reporting.warning(f"{eval_id} simulator exit code {result.returncode} (see {result.console_log.name})")
         return evaluation
 
@@ -289,8 +297,11 @@ class GaSession:
     # --- Step 3: the dry run ----------------------------------------------------
     def dry_run(self) -> None:
         """Fly the untouched baseline twice. Anything wrong with the setup
-        (log columns, log folder naming, the baseline itself crashing) ends
-        the session here, before a single candidate is written."""
+        (log columns, log folder naming, the simulator erroring out, the
+        baseline not getting airborne) ends the session here, before a single
+        candidate is written. The baseline doesn't have to finish the
+        trajectory: a crash after baseline_min_flight_seconds is fine, and the GA
+        tunes from there. The trajectory length comes from the simulator."""
         reporting.info("BASELINE DRY RUN x2: checking columns, log folder and repeatability")
         self.progress("dry_run")
         payload = self.store.original_bytes
@@ -298,10 +309,18 @@ class GaSession:
         results = self.runner.run_batch(requests)
 
         metrics: list[RunMetrics] = []
+        tmax_values: list[float] = []
         for request in requests:
             result = results[request.key]
             if result.error is not None or result.controller_dir is None:
                 raise SessionError(f"{request.label} failed: {result.error or 'no log folder'} (see {result.console_log})")
+            # A drone crash still exits 0 (the simulator runs on to Tmax); a non-zero code is a simulator error or signal
+            if result.returncode != 0:
+                raise SessionError(f"{request.label}: simulator exited with code {result.returncode} (see {result.console_log})")
+            if result.tmax is None or result.tmax <= 0.0:
+                raise SessionError(f"{request.label}: the simulator didn't announce the trajectory length (TRAJECTORY TMAX) "
+                                   f"in {result.console_log}; rebuild the simulator")
+            tmax_values.append(result.tmax)
             # The GA finds a controller's files by the upper-case naming
             # convention (context.gains_path_for); check the simulator agrees.
             if result.controller_dir.name != self.ctx.controller_name:
@@ -317,12 +336,24 @@ class GaSession:
             if not check.ok:
                 raise SessionError(f"{self.ctx.label} is not GA-ready: {check.describe()}")
             run = compute_metrics(log, self.spec, self.metric_settings)
-            if run.crashed:
-                raise SessionError(f"{request.label} crashed at {run.crash_time:0.2f} s ({run.crash_reason}); "
-                                   "the baseline must fly the whole trajectory")
+            survived = run.crash_time if run.crashed else run.final_time
+            ignore = self.metric_settings.ignore_initial_seconds
+            minimum = max(self.min_baseline_seconds, ignore)
+            if survived < minimum or run.samples == 0 or not np.all(np.isfinite(run.raw())):
+                # Name the setting that set the bar, so the user knows which one to change
+                setting = ("objectives.ignore_initial_seconds: nothing after it would be scored"
+                           if ignore >= self.min_baseline_seconds else "crash.baseline_min_flight_seconds")
+                raise SessionError(f"{request.label} only survived {survived:0.2f} s ({run.crash_reason or 'log ended'}); "
+                                   f"the baseline must fly at least {minimum:g} s ({setting})")
             metrics.append(run)
-            reporting.info(f"{request.label} OK ({result.run_dir.name}): {check.describe()}, pos {run.position:.5f} m, "
-                           f"vel {run.velocity:.5f} m/s, effort {run.effort:.5f}, {run.final_time:0.2f} s flown")
+            if run.crashed:
+                reporting.warning(f"{request.label} CRASHED at {run.crash_time:0.2f} s of {result.tmax:0.2f} s ({run.crash_reason}): "
+                                  "tuning from this baseline; completed candidates will beat it")
+            reporting.info(f"{request.label} {'ACCEPTED' if run.crashed else 'OK'} ({result.run_dir.name}): {check.describe()}, pos {run.position:.5f} m, "
+                           f"vel {run.velocity:.5f} m/s, effort {run.effort:.5f}, {survived:0.2f} of {result.tmax:0.2f} s flown")
+
+        if abs(tmax_values[0] - tmax_values[1]) > 1e-6:
+            raise SessionError(f"the two baseline runs announced different trajectory lengths ({tmax_values[0]} vs {tmax_values[1]} s)")
 
         # Largest relative difference between the two runs over the three
         # objectives. Non-zero means the simulation isn't deterministic, so
@@ -335,13 +366,14 @@ class GaSession:
             reporting.info(f"BASELINE IS REPEATABLE (max difference {100 * difference:0.4f}%)")
 
         self.reference = metrics[0]
-        self.scorer = Scorer(self.reference, self.config)
+        self.scorer = Scorer(self.reference, self.config, tmax_values[0])
         # Both dry runs go into the history. The first is also cached under
         # the baseline genes, so when the optimizer's first generation
         # contains the baseline (it always does), it isn't flown a third time.
         for request, run in zip(requests, metrics):
             objectives = self.scorer.objectives(run)
-            self._record(Evaluation(request.key, 0, self.codec.x0, "ok", run, objectives, self.scorer.weighted(objectives),
+            status = "crashed" if run.crashed else "ok"
+            self._record(Evaluation(request.key, 0, self.codec.x0, status, run, objectives, self.scorer.weighted(objectives),
                                     results[request.key].run_dir, payload))
 
     # --- Step 4: optimization ---------------------------------------------------
@@ -370,6 +402,8 @@ class GaSession:
             keys = {(eval_id if attempt == 0 else f"{eval_id}_retry{attempt}"): key for key, (eval_id, _x, _p) in todo.items()}
 
             def on_result(result: RunResult) -> None:
+                """Score a finished run; re-queue a gains mismatch if retries remain, otherwise
+                record it."""
                 eval_id, x, payload = todo[keys[result.key]]
                 evaluation = self._evaluate(eval_id, generation, x, payload, result)
                 if evaluation.status == "mismatch" and attempt < self.max_retries:
@@ -474,6 +508,7 @@ class GaSession:
 # The whole session
 # =============================================================================
 def _raise_keyboard_interrupt(_signum, _frame) -> None:
+    """Signal handler that turns SIGTERM into a KeyboardInterrupt so the session stops cleanly."""
     raise KeyboardInterrupt
 
 

@@ -33,6 +33,7 @@
 # - The platform and controller are never set here: they are read from config/sim-config.yaml, exactly like the
 #   simulator does, and the gains file is chrono-assets/parameters/<platform>/<CONTROLLER>/gains_<CONTROLLER>.json.
 # - Only the outer loop is scored: position error, velocity error and effort (saturated normalized thrust).
+#   Errors are measured against the user trajectory (plant minus user), not a controller's reference model.
 # - The resolved config (this file + session) is saved into sim-log/<platform>/ga/<timestamp>/session.yaml.
 # - Edited on the GUI's Genetic Algorithm page (Settings tab), or by hand. Saved and loaded with missions
 #   (config/<mission>/ga-config.yaml), like the other config files.
@@ -94,9 +95,17 @@ crash:
   # above max_normalized so any completed run beats any crashed one.
   penalty_base: 1000.0
 
-  # A log that ends more than this many seconds before the baseline's does
-  # (killed run, simulator error) is scored like a crash at its last sample
-  time_tolerance_seconds: 0.5
+  # A run counts as a full flight if its log reaches the end of the
+  # trajectory, give or take this many seconds. A log that stops earlier
+  # (the simulator was killed or errored out) is scored like a crash.
+  early_end_tolerance_seconds: 0.5
+
+  # Before tuning, the GA flies your current gains twice (the "baseline").
+  # They don't have to be good: the baseline only needs to stay in the air
+  # for this many seconds. If it crashes after that, tuning still starts
+  # and the GA works to make the flight last longer and track better.
+  # If it crashes sooner, the session stops so you can fix the gains first.
+  baseline_min_flight_seconds: 5.0
 
 # ============================================================================
 # Simulation runs
@@ -130,14 +139,25 @@ runner:
 # ============================================================================
 columns:
   time: "Controller Time [s]"
-  position_error:
-    - "Error in x [m]"
-    - "Error in y [m]"
-    - "Error in z [m]"
-  velocity_error:
-    - "Error in vx [m/s]"
-    - "Error in vy [m/s]"
-    - "Error in vz [m/s]"
+  # Tracking error = plant - user trajectory, computed by the GA from these
+  # column pairs (x, y, z in order), so every controller is scored against the
+  # trajectory that was asked for, with or without a reference model.
+  position:
+    - "Position x [m]"
+    - "Position y [m]"
+    - "Position z [m]"
+  position_reference:
+    - "User Position x [m]"
+    - "User Position y [m]"
+    - "User Position z [m]"
+  velocity:
+    - "Velocity x [m/s]"
+    - "Velocity y [m/s]"
+    - "Velocity z [m/s]"
+  velocity_reference:
+    - "User Velocity x [m/s]"
+    - "User Velocity y [m/s]"
+    - "User Velocity z [m/s]"
   # Every column matching this regular expression is a motor's saturated
   # normalized thrust (0-1). The group captures the motor number; the numbers
   # must run 1..N without gaps, so any motor count works.

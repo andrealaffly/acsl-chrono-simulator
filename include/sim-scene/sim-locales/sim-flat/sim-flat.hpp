@@ -32,7 +32,7 @@
  * 
  * Description: Derived environment class for the simulated flat surface.
  * 
- * GitHub:    https://github.com/girimugundankumar/acsl-physics-sim.git
+ * GitHub:    https://github.com/andrealaffly/acsl-chrono-simulator.git
  **********************************************************************************************************************/
 
 #ifndef SIM_FLAT_HPP_
@@ -63,7 +63,6 @@ namespace _flat_
 //   - FLOOR_WIDTH         : Width of the floor plane along Y (m).
 //   - FLOOR_HEIGHT        : Thickness of the floor box (m).
 //   - FLOOR_DENSITY       : Rigid body density for the floor material (kg/m^3).
-//   - FLOOR_VISIBILITY    : If true, the floor is rendered visually.
 //   - FLOOR_COLLIDABLE    : If true, the floor participates in collision detection.
 //   - FLOOR_PLACEMENT_X   : X-coordinate of floor center in world frame (m).
 //   - FLOOR_PLACEMENT_Y   : Y-coordinate of floor center in world frame (m).
@@ -79,7 +78,6 @@ constexpr double FLOOR_LENGTH         = 10;
 constexpr double FLOOR_WIDTH          = 10;
 constexpr double FLOOR_HEIGHT         = 0.1;
 constexpr double FLOOR_DENSITY        = 1000;
-constexpr bool   FLOOR_VISIBILITY     = true;
 constexpr bool   FLOOR_COLLIDABLE     = true;
 constexpr double FLOOR_PLACEMENT_X    = 0.0;
 constexpr double FLOOR_PLACEMENT_Y    = 0.0;

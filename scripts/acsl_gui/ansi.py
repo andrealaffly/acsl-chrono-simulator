@@ -71,14 +71,13 @@ _BRIGHT_RGB = [
 
 
 def _hex(rgb: tuple[int, int, int]) -> str:
+    """An (r, g, b) tuple as a '#rrggbb' Tk color."""
     return "#{:02x}{:02x}{:02x}".format(*rgb)
 
 
-# The xterm 256-color index isn't one uniform space -- it's three separate
-# ranges laid end to end: 0-15 are the standard/bright 16 colors (looked up
-# directly), 16-231 are a 6x6x6 RGB color cube, and 232-255 are a 24-step
-# grayscale ramp. Each branch below decodes whichever range n falls in.
 def _xterm256_to_hex(n: int) -> str:
+    """Convert an xterm 256-color index to '#rrggbb'. The index is three ranges laid end to end:
+    0-15 the standard/bright colors, 16-231 a 6x6x6 RGB cube, 232-255 a 24-step gray ramp."""
     if n < 8:
         return _hex(_STANDARD_RGB[n])
     if n < 16:
@@ -94,18 +93,23 @@ def _xterm256_to_hex(n: int) -> str:
 
 @dataclass(frozen=True)
 class _Style:
+    """The text style in effect while parsing: foreground, background and bold."""
     fg: Optional[tuple[str, int]] = None  # ("std" | "bright" | "256", index)
     bg: Optional[tuple[str, int]] = None
     bold: bool = False
 
     def resolve_fg(self) -> Optional[str]:
+        """The foreground as a Tk color, or None for the default."""
         return _resolve(self.fg, self.bold)
 
     def resolve_bg(self) -> Optional[str]:
+        """The background as a Tk color, or None for the default."""
         return _resolve(self.bg, False)
 
 
 def _resolve(spec: Optional[tuple[str, int]], bold: bool) -> Optional[str]:
+    """Turn a ('std' | 'bright' | '256', index) color spec into a Tk color; bold standard colors
+    render bright."""
     if spec is None:
         return None
     kind, index = spec
@@ -122,6 +126,8 @@ def _resolve(spec: Optional[tuple[str, int]], bold: bool) -> Optional[str]:
 
 
 def _apply_params(params: list[int], style: _Style) -> _Style:
+    """Apply one escape sequence's SGR codes (e.g. [1, 36]) to the current style and return the new
+    style."""
     i = 0
     while i < len(params):
         code = params[i]
@@ -163,11 +169,14 @@ class AnsiConsole:
     chunk."""
 
     def __init__(self, text_widget: tk.Text) -> None:
+        """Start with the default style and no Tk tags created yet."""
         self._text = text_widget
         self._style = _Style()
         self._tag_for_style: dict[tuple[Optional[str], Optional[str]], str] = {}
 
     def write(self, chunk: str) -> None:
+        """Append a chunk of console output, turning escape codes into style changes and the text
+        between them into tagged text."""
         pos = 0
         for match in _SGR_RE.finditer(chunk):
             literal = chunk[pos : match.start()]
@@ -187,6 +196,7 @@ class AnsiConsole:
         self._style = _Style()
 
     def _insert(self, text: str) -> None:
+        """Insert text at the end in the current style."""
         tag = self._tag_for(self._style)
         if tag:
             self._text.insert("end", text, tag)
@@ -194,6 +204,7 @@ class AnsiConsole:
             self._text.insert("end", text)
 
     def _tag_for(self, style: _Style) -> Optional[str]:
+        """The Tk tag for a style, created on first use and cached; None for default colors."""
         fg = style.resolve_fg()
         bg = style.resolve_bg()
         if fg is None and bg is None:

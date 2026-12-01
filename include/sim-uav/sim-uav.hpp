@@ -31,7 +31,7 @@
  * 
  * Description: Header file for the uav baseclass
  * 
- * GitHub:    https://github.com/girimugundankumar/acsl-physics-sim.git
+ * GitHub:    https://github.com/andrealaffly/acsl-chrono-simulator.git
  **********************************************************************************************************************/
 
 #ifndef SIM_UAV_HPP_
@@ -238,7 +238,7 @@ struct propstruct {
 //   frame         - Frame / location of the motor. Needs the marker location
 //                   from the CAD model export.
 //   rotation_dir  - Propeller rotation direction integer (+1 = CCW, -1 = CW;
-//                   use values from _acsl_::_uav_::_rotation_dir_).
+//                   use values from _acsl_::_uav_::_motor_dir_).
 //   norm2newt     - Polynomial vector to compute the thrust in N from a
 //                   normalized thrust [0-1] value.
 //   newt2norm     - Polynomial vector to compute the normalized thrust [0-1]
@@ -316,8 +316,8 @@ struct chassisaerodynamicstruct {
 //   wing_aero_drag_forces        - Chrono force objects for applying drag forces.
 //   wing_aero_lift_forces        - Chrono force objects for applying lift forces.
 //   q_relative                   - Orientation of the wing's aerodynamic center frame relative to the NED frame.
-//   lift_force_relative_vector   - Direction vector for lift force relative in the chassis NED frame.
-//   drag_force_relative_vector   - Direction vector for drag force relative in the chassis NED frame.
+//   lift_force_relative_vector   - Lift direction at zero angle of attack, in the chassis NED body frame (rotated with the relative wind during flight).
+//   drag_force_relative_vector   - Drag direction at zero angle of attack, in the chassis NED body frame (rotated with the relative wind during flight).
 // ------------------------------------------------------------------------------------------------------------
 struct aerodynamicsurfacestruct {  
 
@@ -345,8 +345,8 @@ struct aerodynamicsurfacestruct {
     std::vector<std::shared_ptr<chrono::ChForce>> aero_surf_drag_forces;       // For application of drag in -ve x direction (NED)
     std::vector<std::shared_ptr<chrono::ChForce>> aero_surf_lift_forces;       // For application of lift in -ve z direction (NED)
     chrono::ChQuaterniond q_relative;                                          // For setting up the wing's aerodynamic center frame orientation wrt the NED frame
-    chrono::ChVector3d lift_force_relative_vector;                             // For setting up the direction in which the lift force acts wrt to the body NED frame
-    chrono::ChVector3d drag_force_relative_vector;                             // For setting up the direction in which the drag force acts wrt to the body NED frame
+    chrono::ChVector3d lift_force_relative_vector;                             // Lift direction at zero angle of attack wrt the body NED frame
+    chrono::ChVector3d drag_force_relative_vector;                             // Drag direction at zero angle of attack wrt the body NED frame
 
 };  
 

@@ -31,7 +31,7 @@
  * 
  * Description: Header file for mrac omega controller for the X8.
  * 
- * GitHub:    https://github.com/xavier1cas/acsl-chrono-simulator.git
+ * GitHub:    https://github.com/andrealaffly/acsl-chrono-simulator.git
  **********************************************************************************************************************/
 
 #ifndef MRAC_OMEGA_X8_HPP_

@@ -32,7 +32,7 @@
  * Description: The brains of the acsl physics simulator. This file is responsible for running the simulation mode
  *              (HIL, SIL, MIL simulations) and loading the appropirate m_uav into the simulation.
  * 
- * GitHub:    https://github.com/girimugundankumar/acsl-physics-sim.git
+ * GitHub:    https://github.com/andrealaffly/acsl-chrono-simulator.git
  **********************************************************************************************************************/
 
 #include "sim-bridge.hpp"
@@ -131,6 +131,11 @@ void simbridge::ConfigureSimulatorFromConfig()
     this->motor_disturbance.time_of_disturbance = static_cast<double>(config_file["motor_disturbances"]["time_of_disturbance"].as_float());
     this->motor_disturbance.total_efficiency = static_cast<double>(config_file["motor_disturbances"]["total_efficiency"].as_float());
 
+    // Rigid-body mode applies thrust and moments at the COM, so there are no individual motors to degrade
+    if (this->treat_as_rigid_body && this->motor_disturbance.reduce_efficiency) {
+        _message_::SIMULATOR_WARNING("[SIMBRG]: MOTOR EFFICIENCY DISTURBANCE IS IGNORED IN RIGID-BODY MODE (treat_as_rigid_body = true)");
+    }
+
     // ------------------------------------------------------------------------
     // STEP 4.3 – Extract the origin setting for the UAV
     // ------------------------------------------------------------------------
@@ -150,14 +155,16 @@ void simbridge::ConfigureSimulatorFromConfig()
     this->origin_settings.geofence_max_z = static_cast<double>(config_file["origin"]["geofence"]["z_max"].as_float());
 
     // ------------------------------------------------------------------------
-    // STEP 4.4 – Checks for the origin settings to ensure only one option is selected
+    // STEP 4.4 – Checks for the origin settings to ensure at most one option is selected
+    //            Default (all false) keeps the CAD-exported origin; the flags are
+    //            modifiers to that default, so zero or one may be true.
     // ------------------------------------------------------------------------
     int origin_mode_count = static_cast<int>(this->origin_settings.set_origin_to_zero)
                        + static_cast<int>(this->origin_settings.set_origin_to_custom)
                        + static_cast<int>(this->origin_settings.set_origin_to_random);
 
     if (origin_mode_count > 1) {
-        _message_::SIMULATOR_ERROR("[SIMBRG]: MULTIPLE SET ORIGIN MODES SELECTED — EXACTLY ONE MUST BE TRUE.");
+        _message_::SIMULATOR_ERROR("[SIMBRG]: MULTIPLE SET ORIGIN MODES SELECTED — AT MOST ONE MAY BE TRUE.");
     }
     
     // ------------------------------------------------------------------------
@@ -355,6 +362,9 @@ void simbridge::ConfigureSimulatorFromConfig()
     //    - Pass in the logger for logging.
     // ------------------------------------------------------------------------
     this->m_ctrl = available_controllers.createSelectedController(this->active_platform, this->m_logger, *this->m_trj);
+    if (!this->m_ctrl) {
+        _message_::SIMULATOR_ERROR("[SIMBRG]: SELECTED CONTROLLER IS NOT IMPLEMENTED IN createSelectedController (sim-controllers.hpp)");
+    }
 
     // ------------------------------------------------------------------------
     // STEP 8.3 – Checks for aerodynamics
@@ -377,7 +387,12 @@ void simbridge::ConfigureSimulatorFromConfig()
 
         const auto& surfaces = this->m_uav->GetUAVAerodynamicSurfaces();
 
-        for (const auto& s: surfaces) 
+        // A platform without wing surfaces would otherwise report aerodynamics enabled and apply no wing loads
+        if (surfaces.empty()) {
+            _message_::SIMULATOR_ERROR("[SIMBRG]: WING AERODYNAMICS ENABLED BUT THIS PLATFORM HAS NO WING SURFACES - SET aerodynamics.wing_aero TO false");
+        }
+
+        for (const auto& s: surfaces)
         {
             if (std::isnan(s.air_density)) {
                 _message_::SIMULATOR_ERROR( std::string("[SIMBRG]: WING AERODYNAMICS ENABLED BUT ")
@@ -399,7 +414,21 @@ void simbridge::ConfigureSimulatorFromConfig()
                                            + "AERODYNAMIC CENTER FRAMES ARE NOT SET FOR THIS SURFACE: " 
                                            + s.name);
             }
-            
+
+        }
+    }
+
+    // A motor disturbance must target an existing motor and use an efficiency in [0, 1]
+    if (this->motor_disturbance.reduce_efficiency) {
+        const int motor = this->motor_disturbance.affected_motor;
+        const int n_motors = this->m_uav->GetPropCount();
+        if (motor < 1 || motor > n_motors) {
+            _message_::SIMULATOR_ERROR("[SIMBRG]: MOTOR DISTURBANCE affected_motor = " + std::to_string(motor)
+                                       + " BUT THIS PLATFORM HAS MOTORS 1-" + std::to_string(n_motors));
+        }
+        const double eff = this->motor_disturbance.total_efficiency;
+        if (!std::isfinite(eff) || eff < 0.0 || eff > 1.0) {
+            _message_::SIMULATOR_ERROR("[SIMBRG]: MOTOR DISTURBANCE total_efficiency MUST BE BETWEEN 0 AND 1, GOT " + std::to_string(eff));
         }
     }
 
@@ -465,7 +494,7 @@ void simbridge::UpdateVisualizationSystemIrrlicht()
     if (this->m_sys.GetVisConfig().enable_vis && this->m_sys.GetVisionSystemIrr().Run())
     {
         // ------------------------------------------------------------------------
-        // STEP 1 – Throttle rendering to user defined FPS, independent of the 200Hz physics rate.
+        // STEP 1 – Throttle rendering to user defined FPS, independent of the physics rate.
         // ------------------------------------------------------------------------
         this->m_render_period = 1.0 / this->m_sys.GetVisConfig().target_frame_rate;
         double current_time = this->m_sys.GetPhysicsSystem().GetChTime();
@@ -473,6 +502,7 @@ void simbridge::UpdateVisualizationSystemIrrlicht()
         {
             return;  // Not time to render yet — skip this call, physics still steps normally elsewhere
         }
+        const double cam_dt = current_time - this->m_last_render_time;  // Simulated time since the last rendered frame
         this->m_last_render_time = current_time;
 
         // --------------------------------------------------------------------
@@ -556,7 +586,7 @@ void simbridge::UpdateVisualizationSystemIrrlicht()
         // --------------------------------------------------------------------
         if (!this->m_sys.GetVisConfig().enable_static_cam)
         {
-            this->m_sys.GetCamera()->Update(this->m_sys.GetPhyConfig().StepSize);
+            this->m_sys.GetCamera()->Update(cam_dt);
             this->m_sys.GetVisionSystemIrr().GetActiveCamera()->setPosition(
                 irr::core::vector3dfCH(this->m_sys.GetCamera()->GetCameraPos()));
             this->m_sys.GetVisionSystemIrr().GetActiveCamera()->setTarget(
@@ -578,7 +608,7 @@ void simbridge::UpdateVisualizationSystemVulkan()
     if (this->m_sys.GetVisConfig().enable_vis && this->m_sys.GetVisionSystemVsg().Run())
     {
         // ------------------------------------------------------------------------
-        // STEP 1 – Throttle rendering to user defined FPS, independent of the 200Hz physics rate.
+        // STEP 1 – Throttle rendering to user defined FPS, independent of the physics rate.
         // ------------------------------------------------------------------------
         this->m_render_period = 1.0 / this->m_sys.GetVisConfig().target_frame_rate;
         double current_time = this->m_sys.GetPhysicsSystem().GetChTime();
@@ -586,6 +616,7 @@ void simbridge::UpdateVisualizationSystemVulkan()
         {
             return;  // Not time to render yet — skip this call, physics still steps normally elsewhere
         }
+        const double cam_dt = current_time - this->m_last_render_time;  // Simulated time since the last rendered frame
         this->m_last_render_time = current_time;
 
         // --------------------------------------------------------------------
@@ -656,7 +687,7 @@ void simbridge::UpdateVisualizationSystemVulkan()
         // --------------------------------------------------------------------
         if (!this->m_sys.GetVisConfig().enable_static_cam)
         {
-            this->m_sys.GetCamera()->Update(this->m_sys.GetPhyConfig().StepSize);
+            this->m_sys.GetCamera()->Update(cam_dt);
             this->m_sys.GetVisionSystemVsg().SetCameraPosition(this->m_sys.GetCamera()->GetCameraPos());
             this->m_sys.GetVisionSystemVsg().SetCameraTarget(this->m_sys.GetCamera()->GetTargetPos());
         }
@@ -704,8 +735,8 @@ void simbridge::UpdateVisualizationSystem()
 //   3. Read controller thrust commands t1...t8 once into local variables.
 //   4. If motor-efficiency disturbance is enabled, check whether the disturbance
 //      activation time has been reached.
-//   5. If the disturbance is active, reduce the thrust of the affected motor by
-//      the configured total efficiency factor.
+//   5. If the disturbance is active, scale the affected motor's normalized command
+//      by the configured total efficiency factor (thrust follows the motor curve).
 //   6. Dispatch the final thrust commands to the UAV using the existing actuator
 //      mapping logic for 1–8 propulsors.
 //   7. If the requested number of propulsors is outside the supported range,
@@ -757,8 +788,9 @@ void simbridge::UpdateControlAction() {
     if (this->motor_disturbance.reduce_efficiency) {
 
         // --------------------------------------------------------------------
-        // STEP 5 – If the disturbance time has been reached, reduce the thrust
-        //          command of the selected motor by the configured efficiency.
+        // STEP 5 – If the disturbance time has been reached, scale the normalized
+        //          command of the selected motor by the configured efficiency
+        //          (thrust follows the nonlinear motor curve, so it drops by more).
         // --------------------------------------------------------------------
         if (this->m_sys.GetPhysicsSystem().GetChTime() >= this->motor_disturbance.time_of_disturbance) {
 
@@ -1048,7 +1080,7 @@ void simbridge::UpdatePhysicsSystem()
             << _shared_::_conversions_::rad2deg(m_state.eul_bp.x()) << ", "
             << _shared_::_conversions_::rad2deg(m_state.eul_bp.y()) << ", "
             << _shared_::_conversions_::rad2deg(m_state.eul_bp.z()) << "\n" << color_reset
-            << color_label << "UAV ANGULAR VELOCITY IN NED FRAME: " << color_value
+            << color_label << "UAV ANGULAR VELOCITY IN BODY FRAME: " << color_value
             << m_state.ovel.x() << ", "
             << m_state.ovel.y() << ", "
             << m_state.ovel.z() << "\n" << color_reset
@@ -1277,7 +1309,7 @@ void simbridge::ConfigureHeaders()
         "_alphx_bp", "_alphy_bp", "_alphz_bp",
         "_muIx", "_muIy", "_muIz",
         "_muJx", "_muJy", "_muJz",
-        "_tauJx", "_tauJy", "_tau_Jz"
+        "_tau_Jx", "_tau_Jy", "_tau_Jz"
     };
 
     // ------------------------------------------------------------------------
@@ -1395,8 +1427,8 @@ void simbridge::EverPause()
 {
     if (this->developer_mode_steps) {
         _message_::SIMULATOR_INFO("[SIMBRG] STEP DONE, PRESS **ENTER** KEY TO GO TO THE NEXT STEP");
-        std::cin.ignore(std::numeric_limits<std::streamsize>::max(), '\n');
-        std::cin.get();  // waits for Enter
+        std::string line;
+        std::getline(std::cin, line);  // waits for one Enter
         return;          // Returns
     }
 }
@@ -1505,6 +1537,9 @@ void simbridge::EverRun()
     {
         this->WaitForFlightstack();
     }
+
+    // Announce the trajectory length; the GA reads this line to know how long a full flight is
+    _message_::SIMULATOR_INFO("[SIMBRG]: TRAJECTORY TMAX [s]:", this->m_trj->GetTmax());
 
     // If you are in developer mode, you do not update the control input for the system
     if (this->developer_mode)

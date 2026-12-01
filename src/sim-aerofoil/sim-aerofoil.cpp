@@ -35,7 +35,7 @@
  *     - Generic evaluation of CL, CD, and CM using CoeffModel.
  *     - Support for a "NONE" airfoil type that disables aerodynamic modeling.
  * 
- * GitHub:    https://github.com/girimugundankumar/acsl-physics-sim.git
+ * GitHub:    https://github.com/andrealaffly/acsl-chrono-simulator.git
  **********************************************************************************************************************/
 
 #include "sim-aerofoil.hpp"

@@ -72,7 +72,7 @@
  *              So this code provides the same result as obtained in MATLAB using 
  *              the command: lyap(A', Q)
  * 
- * GitHub:    https://github.com/girimugundankumar/acsl-physics-sim.git
+ * GitHub:    https://github.com/andrealaffly/acsl-chrono-simulator.git
  **********************************************************************************************************************/
 
 #include "continuous-lyapunov-equation.hpp"

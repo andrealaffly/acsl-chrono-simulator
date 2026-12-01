@@ -39,7 +39,7 @@
 % Description: Function reads in the data vector and outputs the computed
 %              trajectory.
 %
-% Github: https://github.com/girimugundankumar/acsl-physics-sim.git
+% GitHub: https://github.com/andrealaffly/acsl-chrono-simulator.git
 %%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
 
 function [time_ned, ...
@@ -48,6 +48,9 @@ function [time_ned, ...
           euler_ned, ...
           quats_ned, ...
           quats_dot_ned, ...
+          quats_ddot_ned, ...
+          euler_rates_ned, ...
+          euler_accs_ned, ...
           velocities_ned, ...
           accelerations_ned, ...
           angular_vels_ned, ...
@@ -73,6 +76,11 @@ function [time_ned, ...
 %   euler_ned         - Nx3 array: Euler orientations (NED).
 %   quats_ned         - Nx4 array: Quaternion orientations (NED).
 %   quats_dot_ned     - Nx4 array: Quaternion first derivative (NED).
+%   quats_ddot_ned    - Nx4 array: Quaternion second derivative (NED).
+%   euler_rates_ned   - Nx3 array: Euler rates [roll pitch yaw] (rad/s).
+%                       Zeros if the pitch reaches +/-90 deg.
+%   euler_accs_ned    - Nx3 array: Euler accelerations [roll pitch yaw]
+%                       (rad/s^2). Zeros if the pitch reaches +/-90 deg.
 %   velocities_ned    - Nx3 array: Linear velocity (NED; m/s).
 %   accelerations_ned - Nx3 array: Linear acceleration (NED; m/s^2).
 %   angular_vels_ned  - Nx3 array: Angular velocity (NED; rad/s).
@@ -124,7 +132,9 @@ for k = 1:size(allTforms, 3)
     allQuat(k,:) = rotm2quat(allTforms(1:3,1:3,k));
 end
 
-% Compute quaternion derivated given angular velocities (NED frame)
+% Compute quaternion derivative given angular velocities.
+% transformtraj returns angular velocity in the world (NED) frame, so
+%   q_dot = 0.5 * [0; w] (x) q
 % angular_vels_ned: Nx3 matrix [wx wy wz]
 allQuatsDot = zeros(size(allQuat)); % Nx4
 for k = 1:size(allQuat,1)
@@ -137,9 +147,41 @@ for k = 1:size(allQuat,1)
     wz = allVels(3,k);
 
     allQuatsDot(k,1) = -0.5 * (x*wx + y*wy + z*wz);
-    allQuatsDot(k,2) =  0.5 * (w*wx + y*wz - z*wy);
-    allQuatsDot(k,3) =  0.5 * (w*wy - x*wz + z*wx);
-    allQuatsDot(k,4) =  0.5 * (w*wz + x*wy - y*wx);
+    allQuatsDot(k,2) =  0.5 * (w*wx - y*wz + z*wy);
+    allQuatsDot(k,3) =  0.5 * (w*wy + x*wz - z*wx);
+    allQuatsDot(k,4) =  0.5 * (w*wz - x*wy + y*wx);
+end
+
+% Compute quaternion second derivative (world-frame angular rates):
+%   q_ddot = 0.5 * ( [0; w_dot] (x) q  +  [0; w] (x) q_dot )
+allQuatsDDot = zeros(size(allQuat)); % Nx4
+for k = 1:size(allQuat,1)
+    allQuatsDDot(k,:) = 0.5 * ( quat_mult([0, allAccs(1:3,k)'], allQuat(k,:)) + ...
+                                quat_mult([0, allVels(1:3,k)'], allQuatsDot(k,:)) );
+end
+
+% Euler rates and accelerations [roll pitch yaw] (ZYX). The world-frame
+% rates are rotated into the body frame first: w_b = R'*w, w_b_dot = R'*w_dot.
+% Singular at pitch = +/-90 deg: if the trajectory gets within 1 deg of it,
+% they are left as zeros for the whole trajectory (use the quaternion channels).
+allEulRate = zeros(size(allEul)); % Nx3 [roll pitch yaw]
+allEulAcc  = zeros(size(allEul)); % Nx3 [roll pitch yaw]
+if any(abs(cos(allEul(:,2))) < sind(1))
+    warning('compute_trajectory:gimbalLock', ...
+            'compute_trajectory: pitch reaches +/-90 deg, Euler rates and accelerations set to zero.');
+else
+    for k = 1:size(allEul,1)
+        phi = allEul(k,3); th = allEul(k,2);           % rotm2eul ZYX = [yaw pitch roll]
+        Rk = allTforms(1:3,1:3,k);
+        w = Rk' * allVels(1:3,k); wdot = Rk' * allAccs(1:3,k);
+        sp = sin(phi); cp = cos(phi); tt = tan(th); ct = cos(th);
+        W       = [1, sp*tt,     cp*tt;     0, cp,  -sp; 0, sp/ct,    cp/ct];
+        dW_dphi = [0, cp*tt,    -sp*tt;     0, -sp, -cp; 0, cp/ct,   -sp/ct];
+        dW_dth  = [0, sp/ct^2,   cp/ct^2;   0, 0,    0;  0, sp*tt/ct, cp*tt/ct];
+        rate = W*w;
+        allEulRate(k,:) = rate';
+        allEulAcc(k,:)  = ((rate(1)*dW_dphi + rate(2)*dW_dth)*w + W*wdot)';
+    end
 end
 
 % Convert quaternions back to Euler angles (ZYX order)
@@ -185,12 +227,27 @@ rotations_ned       = allTforms(1:3,1:3,:);           % 3x3xN
 euler_ned           = allEul(:,:);                    % Nx3
 quats_ned           = allQuat(:,:);                   % Nx4
 quats_dot_ned       = allQuatsDot(:,:);               % Nx4
+quats_ddot_ned      = allQuatsDDot(:,:);              % Nx4
+euler_rates_ned     = allEulRate(:,:);                % Nx3 [roll pitch yaw]
+euler_accs_ned      = allEulAcc(:,:);                 % Nx3 [roll pitch yaw]
 velocities_ned      = allVels(4:6,:)';                % Nx3
 accelerations_ned   = allAccs(4:6,:)';                % Nx3
 angular_vels_ned    = allVels(1:3,:)';                % Nx3
 angular_accs_ned    = allAccs(1:3,:)';                % Nx3
 
 
+end
+
+
+% ------------------------------------------------------------------------
+% Local function: quat_mult
+%   Hamilton product of two quaternions given as 1x4 [w x y z] rows.
+% ------------------------------------------------------------------------
+function q = quat_mult(a, b)
+q = [a(1)*b(1) - a(2)*b(2) - a(3)*b(3) - a(4)*b(4), ...
+     a(1)*b(2) + a(2)*b(1) + a(3)*b(4) - a(4)*b(3), ...
+     a(1)*b(3) - a(2)*b(4) + a(3)*b(1) + a(4)*b(2), ...
+     a(1)*b(4) + a(2)*b(3) - a(3)*b(2) + a(4)*b(1)];
 end
 
 

@@ -85,6 +85,8 @@ class _Dialog:
     their body widgets to .body and buttons with add_button(), then run()."""
 
     def __init__(self, parent: tk.Misc, title: str, kind: str) -> None:
+        """Build the themed window: colored top bar, eyebrow and title, an empty body and a button
+        row."""
         self.parent = parent
         self.result: Any = None
         eyebrow, color = _KINDS.get(kind, _KINDS["info"])
@@ -110,17 +112,17 @@ class _Dialog:
 
         self.window.protocol("WM_DELETE_WINDOW", self.close)
 
-    # A wrapped paragraph of body text.
     def add_message(self, text: str, *, muted: bool = False) -> None:
+        """Add a wrapped paragraph of body text."""
         tk.Label(self.body, text=text, bg=theme.BG, fg=theme.MUTED if muted else theme.TEXT, font=(theme.FONT_FAMILY, 11),
                  justify="left", anchor="w", wraplength=TEXT_WRAP).pack(anchor="w", fill="x", pady=(0, 6))
 
-    # Buttons are added right to left (the first one added ends up
-    # rightmost), so pass the primary action first. `value` is what run()
-    # returns when it's clicked; a callable is evaluated at click time (e.g.
-    # to read an entry or a list selection).
     def add_button(self, label: str, value: Any, *, primary: bool = False, default: bool = False, cancel: bool = False) -> None:
+        """Add a button. Buttons are added right to left, so pass the primary action first. value is
+        what run() returns when it's clicked; a callable is evaluated at click time (e.g. to read
+        an entry or a list selection)."""
         def choose(_event: Optional[tk.Event] = None) -> None:
+            """Close the dialog with this button's value."""
             self.choose(value)
 
         style = "Primary.TButton" if primary else "Secondary.TButton"
@@ -132,15 +134,17 @@ class _Dialog:
             self.window.protocol("WM_DELETE_WINDOW", choose)
 
     def choose(self, value: Any) -> None:
+        """Record the result (calling value if it's callable) and close."""
         self.result = value() if callable(value) else value
         self.window.destroy()
 
     def close(self, _event: Optional[tk.Event] = None) -> None:
+        """Close without a choice (result stays None)."""
         self.window.destroy()
 
-    # Centers over the app window (not the screen, so it stays anchored to
-    # the app on a multi-monitor setup), makes it modal and waits for it.
     def run(self, focus: Optional[tk.Widget] = None) -> Any:
+        """Center over the app window (not the screen, so it stays with the app on multi-monitor
+        setups), make it modal and wait. Returns the result."""
         self.window.update_idletasks()
         root = self.parent.winfo_toplevel()
         x = root.winfo_rootx() + max(0, (root.winfo_width() - self.window.winfo_width()) // 2)
@@ -154,6 +158,7 @@ class _Dialog:
 
 # --- Messages and confirmations -------------------------------------------
 def _message(parent: tk.Misc, title: str, message: str, kind: str) -> None:
+    """Show a one-button message dialog of the given kind."""
     dialog = _Dialog(parent, title, kind)
     dialog.add_message(message)
     dialog.add_button("OK", None, primary=True, default=True, cancel=True)
@@ -161,18 +166,22 @@ def _message(parent: tk.Misc, title: str, message: str, kind: str) -> None:
 
 
 def show_info(parent: tk.Misc, title: str, message: str) -> None:
+    """Show an information message."""
     _message(parent, title, message, "info")
 
 
 def show_warning(parent: tk.Misc, title: str, message: str) -> None:
+    """Show a warning message."""
     _message(parent, title, message, "warning")
 
 
 def show_error(parent: tk.Misc, title: str, message: str) -> None:
+    """Show an error message."""
     _message(parent, title, message, "error")
 
 
 def ask_yes_no(parent: tk.Misc, title: str, message: str, yes: str = "Yes", no: str = "No") -> bool:
+    """Ask a yes/no question. Returns True for yes; closing the window counts as no."""
     dialog = _Dialog(parent, title, "question")
     dialog.add_message(message)
     dialog.add_button(yes, True, primary=True, default=True)
@@ -180,8 +189,8 @@ def ask_yes_no(parent: tk.Misc, title: str, message: str, yes: str = "Yes", no: 
     return bool(dialog.run())
 
 
-# Returns True/False for yes/no, or None if cancelled.
 def ask_yes_no_cancel(parent: tk.Misc, title: str, message: str) -> Optional[bool]:
+    """Ask a yes/no question. Returns True/False, or None if cancelled."""
     dialog = _Dialog(parent, title, "question")
     dialog.add_message(message)
     dialog.add_button("Yes", True, primary=True, default=True)
@@ -191,8 +200,8 @@ def ask_yes_no_cancel(parent: tk.Misc, title: str, message: str) -> Optional[boo
 
 
 # --- Text input --------------------------------------------------------------
-# Returns the entered text (stripped), or None if cancelled.
 def ask_string(parent: tk.Misc, title: str, prompt: str, initial: str = "") -> Optional[str]:
+    """Ask for one line of text. Returns it stripped, or None if cancelled."""
     dialog = _Dialog(parent, title, "input")
     dialog.add_message(prompt)
     var = tk.StringVar(value=initial)
@@ -204,8 +213,8 @@ def ask_string(parent: tk.Misc, title: str, prompt: str, initial: str = "") -> O
     return dialog.run(focus=entry)
 
 
-# Returns the entered text (which may be empty), or None if cancelled.
 def prompt_text(parent: tk.Misc, title: str, prompt: str, initial: str = "") -> Optional[str]:
+    """Ask for multi-line text. Returns it (possibly empty), or None if cancelled."""
     dialog = _Dialog(parent, title, "input")
     dialog.add_message(prompt)
     border = tk.Frame(dialog.body, bg=theme.BORDER)
@@ -223,6 +232,7 @@ def prompt_text(parent: tk.Misc, title: str, prompt: str, initial: str = "") -> 
 
 # --- List pickers ---------------------------------------------------------------
 def _make_listbox(parent: tk.Widget, options: list[str], *, selectmode: str) -> tk.Listbox:
+    """A themed list of options, with a scrollbar past 12 entries."""
     border = tk.Frame(parent, bg=theme.BORDER)
     border.pack(fill="both", expand=True, pady=(4, 0))
     listbox = tk.Listbox(
@@ -250,14 +260,13 @@ def _make_listbox(parent: tk.Widget, options: list[str], *, selectmode: str) -> 
 
 
 def _make_preview(parent: tk.Widget) -> tk.Label:
+    """A muted label under a list that shows the selected item's description."""
     label = tk.Label(parent, text="", bg=theme.BG, fg=theme.MUTED, font=(theme.FONT_FAMILY, 10), justify="left", anchor="w",
                      wraplength=TEXT_WRAP)
     label.pack(anchor="w", fill="x", pady=(10, 0))
     return label
 
 
-# A modal single-selection list picker (with an optional description preview
-# under the list). Returns the chosen item, or None if cancelled.
 def choose_from_list(
     parent: tk.Misc,
     title: str,
@@ -267,12 +276,15 @@ def choose_from_list(
     descriptions: Optional[dict[str, str]] = None,
     confirm_label: str = "Load",
 ) -> Optional[str]:
+    """Modal single-choice list (with an optional description preview). Returns the chosen item, or
+    None if cancelled."""
     dialog = _Dialog(parent, title, "input")
     dialog.add_message(prompt)
     listbox = _make_listbox(dialog.body, options, selectmode="browse")
     preview = _make_preview(dialog.body) if descriptions is not None else None
 
     def update_preview(_event: Optional[tk.Event] = None) -> None:
+        """Show the description of the selected item."""
         if preview is not None:
             selection = listbox.curselection()
             preview.configure(text=descriptions.get(options[selection[0]], "") if selection else "")
@@ -284,6 +296,7 @@ def choose_from_list(
     listbox.bind("<<ListboxSelect>>", update_preview)
 
     def chosen() -> Optional[str]:
+        """The selected item, or None."""
         selection = listbox.curselection()
         return options[selection[0]] if selection else None
 
@@ -293,8 +306,6 @@ def choose_from_list(
     return dialog.run(focus=listbox)
 
 
-# A modal multi-selection list picker. Returns the chosen items, or None if
-# cancelled / nothing was chosen.
 def choose_multiple_from_list(
     parent: tk.Misc,
     title: str,
@@ -303,12 +314,15 @@ def choose_multiple_from_list(
     descriptions: Optional[dict[str, str]] = None,
     confirm_label: str = "Delete",
 ) -> Optional[list[str]]:
+    """Modal multi-choice list. Returns the chosen items, or None if cancelled or nothing was
+    chosen."""
     dialog = _Dialog(parent, title, "input")
     dialog.add_message(prompt)
     listbox = _make_listbox(dialog.body, options, selectmode="extended")
     preview = _make_preview(dialog.body) if descriptions is not None else None
 
     def update_preview(_event: Optional[tk.Event] = None) -> None:
+        """Show the selected item's description, or how many are selected."""
         if preview is None:
             return
         selection = listbox.curselection()
@@ -321,6 +335,7 @@ def choose_multiple_from_list(
     listbox.bind("<<ListboxSelect>>", update_preview)
 
     def chosen() -> Optional[list[str]]:
+        """The selected items, or None if none."""
         selection = listbox.curselection()
         return [options[i] for i in selection] if selection else None
 

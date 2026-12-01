@@ -37,6 +37,6 @@
 #
 # Description:
 #     Package marker for the ACSL GUI application (scripts/acsl_gui). Houses
-#     the shared shell/theme and the individual pages (Settings today; Run,
-#     Build, Clean, and other tool pages are intended to be added here later).
+#     the shared shell/theme and the individual pages (Simulator, Genetic
+#     Algorithm and Settings).
 ###############################################################################

@@ -57,6 +57,7 @@ class Page:
     label: str = ""
 
     def __init__(self, shell) -> None:
+        """Keep a reference to the app shell, which owns the window, header and shared state."""
         self.shell = shell
 
     def build(self, parent: ttk.Frame) -> tk.Widget:

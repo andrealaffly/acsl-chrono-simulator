@@ -33,7 +33,7 @@
  *              basic functionality that is to be used for all control algorithms. Implements hybrid control on the 
  *              outerloop translational dynamics for the TAILSITTER.
  * 
- * GitHub:    https://github.com/girimugundankumar/acsl-physics-sim.git
+ * GitHub:    https://github.com/andrealaffly/acsl-chrono-simulator.git
  **********************************************************************************************************************/
 
 #include "mrac-hybrid-tailsitter.hpp"
@@ -797,7 +797,7 @@ void mrac_hybrid::compute_rotational_control()
                               aim.v_norm_sq * (aim.cm_lt + aim.cm_rt),
                               aim.v_norm_sq * (aim.cm_up + aim.cm_lw),
                               aim.v_norm_sq * sin(aim.beta_com) * (aim.cd_lw + aim.cd_up),
-                              aim.v_norm_sq * ( cos(aim.beta_com) * (aim.cl_rt + aim.cl_rt) + sin(aim.beta_com) * (aim.cd_lt + aim.cd_rt) ),
+                              aim.v_norm_sq * ( cos(aim.beta_com) * (aim.cl_lt + aim.cl_rt) + sin(aim.beta_com) * (aim.cd_lt + aim.cd_rt) ),
                               aim.v_norm_sq * ( cos(aim.alpha_com) * (aim.cl_lw + aim.cl_up) + cos(aim.beta_com) * sin(aim.alpha_com) * (aim.cd_lw + aim.cd_up) ),
                               aim.v_norm_sq * sin(aim.alpha_com) * ( cos(aim.beta_com) * (aim.cd_lt + aim.cd_rt) - sin(aim.beta_com) * (aim.cl_lt + aim.cl_rt) );
 
@@ -877,6 +877,9 @@ void mrac_hybrid::compute_rotational_control()
   cim.u(1) = cim.tau_rot(0);
   cim.u(2) = cim.tau_rot(1);
   cim.u(3) = cim.tau_rot(2);
+
+  // Pass [thrust; mx; my; mz] to the rigid-body debug path (debug.treat_as_rigid_body)
+  com_u = cim.u;
 
 }
 
@@ -1154,15 +1157,15 @@ void mrac_hybrid::ConfigureHeaders()
       << "Error in vx [m/s], "
       << "Error in vy [m/s], "
       << "Error in vz [m/s], "
-      << "Integral Error in x [m], "
-      << "Integral Error in y [m], "
-      << "Integral Error in z [m], "
+      << "Integral Error in x [m s], "
+      << "Integral Error in y [m s], "
+      << "Integral Error in z [m s], "
       << "Reference Error in x [m], "
       << "Reference Error in y [m], "
       << "Reference Error in z [m], "
-      << "Integral Reference Error in x [m], "
-      << "Integral Reference Error in y [m], "
-      << "Integral Reference Error in z [m], "
+      << "Integral Reference Error in x [m s], "
+      << "Integral Reference Error in y [m s], "
+      << "Integral Reference Error in z [m s], "
       << "Reference Command in x [-], "
       << "Reference Command in y [-], "
       << "Reference Command in z [-], "
@@ -1202,9 +1205,9 @@ void mrac_hybrid::ConfigureHeaders()
       << "Error in w_x [rad/s], "
       << "Error in w_y [rad/s], "
       << "Error in w_z [rad/s], "
-      << "Integral reference error in w_x [rad/s], "
-      << "Integral reference error in w_y [rad/s], "
-      << "Integral reference error in w_z [rad/s], "
+      << "Integral reference error in w_x [rad], "
+      << "Integral reference error in w_y [rad], "
+      << "Integral reference error in w_z [rad], "
       << "Tau x baseline [Nm], "
       << "Tau y baseline [Nm], "
       << "Tau z baseline [Nm], "

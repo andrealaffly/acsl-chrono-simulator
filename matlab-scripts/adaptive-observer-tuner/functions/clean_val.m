@@ -38,7 +38,7 @@
 %                                                                             
 % Description: clean small values and round.
 % 
-% Github: https://github.com/girimugundankumar/acsl-physics-sim.git
+% GitHub: https://github.com/andrealaffly/acsl-chrono-simulator.git
 %%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
 
 % Helper: clean small values and round.

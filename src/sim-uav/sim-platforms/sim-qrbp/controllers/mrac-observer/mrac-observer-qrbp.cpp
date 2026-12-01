@@ -33,7 +33,7 @@
  *              functionality that is to be used for all control algorithms. Also contains the code for 
  *              the adaptive observer.
  * 
- * GitHub:    https://github.com/girimugundankumar/acsl-physics-sim.git
+ * GitHub:    https://github.com/andrealaffly/acsl-chrono-simulator.git
  **********************************************************************************************************************/
 
 #include "mrac-observer-qrbp.hpp"
@@ -909,6 +909,9 @@ void mrac_observer::compute_rotational_control()
 	cim.u(1) = cim.tau_rot(0);
 	cim.u(2) = cim.tau_rot(1);
 	cim.u(3) = cim.tau_rot(2);												
+
+	// Pass [thrust; mx; my; mz] to the rigid-body debug path (debug.treat_as_rigid_body)
+	com_u = cim.u;
 }
 
 // Function to compute the normalized thrusts
@@ -1577,15 +1580,15 @@ void mrac_observer::ConfigureHeaders()
         << "Error in vx [m/s], "
         << "Error in vy [m/s], "
         << "Error in vz [m/s], "
-        << "Integral Error in x [m], "
-        << "Integral Error in y [m], "
-        << "Integral Error in z [m], "
+        << "Integral Error in x [m s], "
+        << "Integral Error in y [m s], "
+        << "Integral Error in z [m s], "
         << "Reference Error in x [m], "
         << "Reference Error in y [m], "
         << "Reference Error in z [m], "
-        << "Integral Reference Error in x [m], "
-        << "Integral Reference Error in y [m], "
-        << "Integral Reference Error in z [m], "
+        << "Integral Reference Error in x [m s], "
+        << "Integral Reference Error in y [m s], "
+        << "Integral Reference Error in z [m s], "
         << "Reference Command in x [-], "
         << "Reference Command in y [-], "
         << "Reference Command in z [-], "
@@ -1625,18 +1628,18 @@ void mrac_observer::ConfigureHeaders()
         << "Error in phi [rad], "
         << "Error in theta [rad], "
         << "Error in psi [rad], "
-        << "Integral Error in phi [rad], "
-        << "Integral Error in theta [rad], "
-        << "Integral Error in psi [rad], "
+        << "Integral Error in phi [rad s], "
+        << "Integral Error in theta [rad s], "
+        << "Integral Error in psi [rad s], "
         << "Reference error in w_x [rad/s], "
         << "Reference error in w_y [rad/s], "
         << "Reference error in w_z [rad/s], "
         << "Error in w_x [rad/s], "
         << "Error in w_y [rad/s], "
         << "Error in w_z [rad/s], "
-        << "Integral reference error in w_x [rad/s], "
-        << "Integral reference error in w_y [rad/s], "
-        << "Integral reference error in w_z [rad/s], "
+        << "Integral reference error in w_x [rad], "
+        << "Integral reference error in w_y [rad], "
+        << "Integral reference error in w_z [rad], "
         << "Tau x baseline [Nm], "
         << "Tau y baseline [Nm], "
         << "Tau z baseline [Nm], "
@@ -1949,10 +1952,10 @@ void mrac_observer::LogData()
         << cim.u(1) << ", "
         << cim.u(2) << ", "
         << cim.u(3) << ", "
-        << cim.Thrust(0) << ", "
-        << cim.Thrust(1) << ", "
-        << cim.Thrust(2) << ", "
-        << cim.Thrust(3) << ", "
+        << cim.Sat_Thrust(0) << ", "
+        << cim.Sat_Thrust(1) << ", "
+        << cim.Sat_Thrust(2) << ", "
+        << cim.Sat_Thrust(3) << ", "
         << control_input(0) << ", "
         << control_input(1) << ", "
         << control_input(2) << ", "

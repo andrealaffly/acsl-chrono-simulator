@@ -31,7 +31,7 @@
  * 
  * Description: Header file for the common logger class that is then used to instantiate the logging
  * 
- * GitHub:    https://github.com/girimugundankumar/acsl-physics-sim.git
+ * GitHub:    https://github.com/andrealaffly/acsl-chrono-simulator.git
  **********************************************************************************************************************/
 
 #ifndef SIM_LOGGER_HPP_
@@ -141,13 +141,13 @@ public:
     ~simlog() {}
 
     // ------------------------------------------------------------------------
-    // Creates a directory structure for simulator log files:
-    //   - Base directory is relative: "../sim-log/"
-    //   - Appends platform folder (e.g., UAV type)
-    //   - Adds date in "YYYY_MM_DD" format
-    //   - Adds run folder "flight_run_HH_MM_SS" from current local time
+    // Creates the log directory for this run (base directory "../sim-log/"):
+    //   - Single run:  sim-log/<platform>/<YYYY_MM_DD>/flight_run_<HH_MM_SS>/
+    //   - Wrapper run: sim-log/<platform>/wrapper/batch_NNN/run_N/
+    //                  (batch config files in batch_NNN/config/)
+    // ConfigureLogDirectory() picks the single or wrapper variant.
     //
-    // Implementation: sim-bridge.cpp
+    // Implementation: src/sim-utilities/sim-logger.cpp
     // ------------------------------------------------------------------------
     void ConfigureLogDirectory();
     void ConfigureLogDirectorySingleRun();

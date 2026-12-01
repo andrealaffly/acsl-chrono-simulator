@@ -31,7 +31,7 @@
  * 
  * Description: Header only file to include all the locales.
  * 
- * GitHub:    https://github.com/girimugundankumar/acsl-physics-sim.git
+ * GitHub:    https://github.com/andrealaffly/acsl-chrono-simulator.git
  **********************************************************************************************************************/
 
 #ifndef SIM_LOCALES_HPP_

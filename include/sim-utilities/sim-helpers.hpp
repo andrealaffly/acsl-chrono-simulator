@@ -31,7 +31,7 @@
  * 
  * Description: Header file for the common helper functions that are needed by the simulator
  * 
- * GitHub:    https://github.com/girimugundankumar/acsl-physics-sim.git
+ * GitHub:    https://github.com/andrealaffly/acsl-chrono-simulator.git
  **********************************************************************************************************************/
 
 #ifndef SIM_HELPERS_HPP_

@@ -43,7 +43,7 @@
 %              real world testing. Example script can be used to process 
 %              any motor for the simulator as well as the flightstack.
 % 
-% GitHub:      https://github.com/girimugundankumar/acsl-physics-sim.git
+% GitHub:      https://github.com/andrealaffly/acsl-chrono-simulator.git
 % =========================================================================
 
 %==========================================================================

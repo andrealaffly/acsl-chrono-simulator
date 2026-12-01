@@ -32,7 +32,7 @@
  * Description: Vector Interpolation trajectory which works with the transform_trajectory module of matlab. Inherits 
  *              the trajectorybase API.
  * 
- * GitHub:    https://github.com/girimugundankumar/acsl-physics-sim.git
+ * GitHub:    https://github.com/andrealaffly/acsl-chrono-simulator.git
  **********************************************************************************************************************/
 
 #ifndef VECTOR_INTERPOLATION_TRAJECTORY_HPP_
@@ -49,7 +49,24 @@ namespace _trajectory_
 class interpolation : public trajectorybase {
 public:
     interpolation() = default;
-    virtual ~interpolation() {}
+    // Owns the 36 interpolators created in InitiateModule(); free them on destruction
+    virtual ~interpolation() {
+        for (NDInterpolator_1_ML* p : {interp_x, interp_y, interp_z, interp_vx, interp_vy, interp_vz,
+                                       interp_ax, interp_ay, interp_az,
+                                       interp_eul_roll, interp_eul_pitch, interp_eul_yaw,
+                                       interp_eul_rate_r, interp_eul_rate_p, interp_eul_rate_y,
+                                       interp_eul_acc_r, interp_eul_acc_p, interp_eul_acc_y,
+                                       interp_quat_w, interp_quat_x, interp_quat_y, interp_quat_z,
+                                       interp_quat_rate_w, interp_quat_rate_x, interp_quat_rate_y, interp_quat_rate_z,
+                                       interp_quat_acc_w, interp_quat_acc_x, interp_quat_acc_y, interp_quat_acc_z,
+                                       interp_angvel_x, interp_angvel_y, interp_angvel_z,
+                                       interp_angacc_x, interp_angacc_y, interp_angacc_z}) {
+            delete p;   // delete on nullptr is a no-op if InitiateModule() never ran
+        }
+    }
+    // Raw owning pointers: a copy would double-delete, so forbid copying
+    interpolation(const interpolation&) = delete;
+    interpolation& operator=(const interpolation&) = delete;
 
     // Update trajectory module
     void UpdateModule(const double t) override;

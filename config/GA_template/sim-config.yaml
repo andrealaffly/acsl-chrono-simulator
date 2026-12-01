@@ -27,11 +27,11 @@
 #
 # This YAML file defines which UAV model/platform the ACSL Physics Simulator
 # should load. For each new UAV type:
-#   1. Add the platform entry in this file.
-#   2. Make sure the platform's include file is present in sim-platforms.hpp
-#   2. Update `sim-bridge.hpp` and `sim-bridge.cpp` accordingly.
-#   3. Make sure the platform exists in the ACSL Physics Sim database with clear .hpp and .cpp files for 
-#      the derived class.
+#   1. Implement the derived platform class (.hpp/.cpp) in the ACSL Physics Sim database.
+#   2. Register it in sim-platforms.hpp (see the steps above the `platforms` struct).
+#   3. Register its controllers in sim-controllers.hpp and add them under `controller:` here.
+#   4. Add the platform entry under `platform:` in this file.
+#   5. Edit sim-bridge.cpp only if the platform needs behavior the bridge does not already handle.
 #
 # NOTES:
 # - Only one UAV platform should be enabled at a time for simulation.
@@ -103,7 +103,9 @@ platform:
 
 # ============================================================================
 # UAV Origin Selection
-# IMPORTANT: Only one origin modifier is set at a time
+# By default (all modifiers false) the UAV keeps the origin it was exported
+# with from CAD. The flags below are modifiers to that default.
+# IMPORTANT: At most one origin modifier may be set to true
 # ============================================================================
 origin:
   # Set to true to import the drone at (0,0,0) in the inertial frame
@@ -123,8 +125,9 @@ origin:
     x_max: 1.0
     y_min: -1.0
     y_max: 1.0
-    z_min: -1.1
-    z_max: -2.5
+    # NED: z is positive down, so z_min is the highest altitude
+    z_min: -2.5
+    z_max: -1.1
 
 
 # ============================================================================
@@ -157,7 +160,8 @@ motor_disturbances:
   # Set the time at which you want the reduced efficieny to take place
   time_of_disturbance: 40.0
 
-  # Set efficieny percentage, 1.0 is 100% of total power, 0 is 0% of total power
+  # Scales the affected motor's normalized command (1.0 = unchanged, 0.0 = off). Thrust is a nonlinear
+  # function of the command, so the thrust lost is larger than this factor (e.g., 0.5 keeps ~32-38% thrust)
   total_efficiency: 0.8
 
 # ============================================================================
@@ -175,10 +179,6 @@ controller:
     pid_quaternion: false
     pid_geometric: false
     mrac_geometric: false
-  x8copter: 
-    pid: false
-    mrac: false
-    tlmrac: false
   tailsitter:
     mrac_geometric: false
     mrac_hybrid: false

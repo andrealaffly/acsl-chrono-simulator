@@ -31,7 +31,7 @@
  * 
  * Description: Header file for pid quaternion controller for the QRBP.
  * 
- * GitHub:    https://github.com/girimugundankumar/acsl-physics-sim.git
+ * GitHub:    https://github.com/andrealaffly/acsl-chrono-simulator.git
  **********************************************************************************************************************/
 
 #ifndef PID_QUATERNION_QRBP_HPP_

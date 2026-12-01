@@ -32,7 +32,7 @@
  * 
  * Description: Derived UAV class for the simulated x8.
  * 
- * GitHub:    https://github.com/xavier1cas/acsl-chrono-simulator.git
+ * GitHub:    https://github.com/andrealaffly/acsl-chrono-simulator.git
  **********************************************************************************************************************/
 
 #include "sim-x8.hpp"
@@ -906,7 +906,7 @@ void simx8::ConfigureX8Aerodynamics()
 }
 
 
-// Unique function that initiates and attaches the payload to the tailsitter
+// Unique function that initiates and attaches the payload to the X8
 void simx8::ConfigureX8Payload()
 {
     // Initialize the box body

@@ -31,7 +31,7 @@
  * 
  * Description: Header only file to include all the trajectory modules.
  * 
- * GitHub:    https://github.com/girimugundankumar/acsl-physics-sim.git
+ * GitHub:    https://github.com/andrealaffly/acsl-chrono-simulator.git
  **********************************************************************************************************************/
 
 #ifndef SIM_TRAJ_SELECTION_HPP_
@@ -99,7 +99,7 @@ struct trajectories
 
     // -----------------------------------------------------------------------------
     // Reads and validates YAML configuration for all trajectory modules.
-    // Ensures only one trajectory module is enabled and checks filetype constraints.
+    // Ensures exactly one trajectory module is enabled and checks filetype constraints.
     // Throws/logs error if misconfigured.
     // -----------------------------------------------------------------------------
     void read(const fkyaml::node& config) {
@@ -118,6 +118,11 @@ struct trajectories
         // IF more than one module is active
         if (interp.enabled && polynomial.enabled) {
             _message_::SIMULATOR_ERROR("[SIMBRG]: BOTH TRAJECTORY MODULES ACTIVE! PICK ONE TRAJECTORY MODULE");
+        }
+
+        // IF no module is active
+        if (!interp.enabled && !polynomial.enabled) {
+            _message_::SIMULATOR_ERROR("[SIMBRG]: NO TRAJECTORY MODULE ACTIVE! PICK ONE TRAJECTORY MODULE");
         }
 
         // IF interp.filetype is not csv, throw an error

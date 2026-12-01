@@ -37,7 +37,7 @@
  *                            motor thrusts come back (strict lockstep, the simulator owns the clock).
  *              Constructed only in flightstack-loop mode, so a normal simulation never starts ROS 2.
  *
- * GitHub:    https://github.com/girimugundankumar/acsl-physics-sim.git
+ * GitHub:    https://github.com/andrealaffly/acsl-chrono-simulator.git
  **********************************************************************************************************************/
 
 #ifndef SIM_LOCKSTEP_HPP_
@@ -70,16 +70,21 @@ enum class HandshakeResult { ACCEPTED, REJECTED, TIMEOUT };
 // class simlockstep
 //
 // Purpose:
-//   - Owns a private ROS 2 node + executor with the two service clients to the flightstack.
+//   - Owns a private ROS 2 node + executor with the four service clients to the flightstack
+//     (Handshake, Trajectory, Step, Finish).
 //   - IsServerUp() : non-blocking probe, used by the wait gate (render-only loop) before the handshake.
-//   - Handshake()  : blocking, returns true if the flightstack accepted this platform / controller / step size.
+//   - Handshake()  : blocking, returns ACCEPTED / REJECTED / TIMEOUT for this platform / controller / step size.
+//   - UploadTrajectory(): blocking, sends the full reference once, after an accepted Handshake.
 //   - Step()       : blocking, one controller evaluation on the flightstack per simulator step.
+//   - Finish()     : blocking, tells the flightstack the simulation is over.
 //
 // Usage:
-//   simlockstep client;
+//   simlockstep client(domain_id, log_dir);
 //   while (!client.IsServerUp()) { /* render only, no physics step */ }
-//   if (!client.Handshake("quadm", "mrac_geometric", 0.001, msg)) { /* print msg, exit */ }
+//   if (client.Handshake("quadm", "mrac_geometric", 0.001, msg) != HandshakeResult::ACCEPTED) { /* print msg, exit / retry on TIMEOUT */ }
+//   client.UploadTrajectory(samples, dt, msg);   // once, before the first Step
 //   client.Step(request, motors, msg);   // every step
+//   client.Finish(sim_time, msg);        // once, at the end
 //
 // Notes:
 //   - Runtime: the terminal running the simulator must source libraries/chrono-ros-messages/install/local_setup.bash
@@ -109,7 +114,7 @@ class simlockstep
         simlockstep(const simlockstep&) = delete;
         simlockstep& operator=(const simlockstep&) = delete;
 
-        // Non-blocking: true once BOTH flightstack services are discovered
+        // Non-blocking: true once all four flightstack services are discovered
         bool IsServerUp() const;
 
         // Blocking (up to handshake_timeout_). message = flightstack summary (ACCEPTED) or the reason (REJECTED / TIMEOUT)

@@ -120,7 +120,9 @@ SETTING_LIMITS: dict[str, tuple[type, float, bool]] = {
     "crash.position_error_threshold": (float, 0, True),
     "crash.hold_seconds": (float, 0, False),
     "crash.penalty_base": (float, 0, True),
-    "crash.time_tolerance_seconds": (float, 0, False),
+    "crash.early_end_tolerance_seconds": (float, 0, False),
+    "crash.time_tolerance_seconds": (float, 0, False),        # old name of early_end_tolerance_seconds
+    "crash.baseline_min_flight_seconds": (float, 0, False),
     "runner.concurrent_runs": (int, 1, False),
     "runner.stagger_seconds": (float, 0, False),
     "runner.start_timeout_seconds": (float, 1, False),

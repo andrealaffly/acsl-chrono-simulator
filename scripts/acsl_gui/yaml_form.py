@@ -74,6 +74,7 @@ _FLOAT_RE = re.compile(r"^[+-]?(\d+\.\d*|\.\d+|\d+)([eE][+-]?\d+)?$")
 
 
 class ValueType(Enum):
+    """How a field's value is shown and edited: checkbox, whole number, number or text."""
     BOOL = auto()
     INT = auto()
     FLOAT = auto()
@@ -145,6 +146,7 @@ class Field:
     quoted: bool
 
     def display_value(self) -> Union[bool, int, float, str]:
+        """The value as a Python bool/int/float/str for the editor (quotes stripped from strings)."""
         text = self.value_text.strip()
         if self.value_type is ValueType.BOOL:
             return text.lower() == "true"
@@ -182,6 +184,7 @@ class Document:
     """A parsed, editable, comment-preserving view of one config YAML file."""
 
     def __init__(self, path: Path) -> None:
+        """Read the file's lines and parse them into sections and fields."""
         self.path = path
         self.raw_lines: list[str] = path.read_text(encoding="utf-8").splitlines()
         self.fields: dict[str, Field] = {}
@@ -190,6 +193,8 @@ class Document:
 
     # --- Parsing ------------------------------------------------------------
     def _parse(self) -> None:
+        """Walk the lines, tracking indentation to nest sections; comment lines directly above a key
+        become its help text."""
         stack: list[tuple[int, Section]] = [(-1, self.root)]
         pending: list[str] = []
 
@@ -253,9 +258,11 @@ class Document:
 
     # --- Access / mutation --------------------------------------------------
     def all_fields_under(self, prefix: str) -> list[Field]:
+        """Every field at or below a dotted path."""
         return [f for p, f in self.fields.items() if p == prefix or p.startswith(prefix + ".")]
 
     def set_bool(self, path: str, value: bool) -> None:
+        """Set a true/false field."""
         self._set_value_text(path, "true" if value else "false")
 
     def set_raw(self, path: str, raw_text: str) -> None:
@@ -267,6 +274,7 @@ class Document:
             self._set_value_text(path, raw_text)
 
     def _set_value_text(self, path: str, new_value_text: str) -> None:
+        """Rewrite a field's line with the new value, keeping its indentation and trailing comment."""
         field = self.fields[path]
         field.value_text = new_value_text
         line = f"{field.indent}{field.key}: {new_value_text}"
@@ -276,6 +284,7 @@ class Document:
 
     # --- Persistence ----------------------------------------------------
     def render(self) -> str:
+        """The (possibly edited) file text, ready to save."""
         return "\n".join(self.raw_lines) + "\n"
 
     def save(self) -> None:

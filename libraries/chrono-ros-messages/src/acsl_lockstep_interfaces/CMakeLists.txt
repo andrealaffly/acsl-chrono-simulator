@@ -5,7 +5,7 @@ project(acsl_lockstep_interfaces)
 find_package(ament_cmake REQUIRED)
 find_package(rosidl_default_generators REQUIRED)
 
-# Generates the C++ (and Python) types: acsl_lockstep_interfaces::srv::Handshake / Step
+# Generates the C++ (and Python) types: acsl_lockstep_interfaces::srv::Handshake / Step / Finish / Trajectory
 rosidl_generate_interfaces(${PROJECT_NAME}
   "srv/Handshake.srv"
   "srv/Step.srv"

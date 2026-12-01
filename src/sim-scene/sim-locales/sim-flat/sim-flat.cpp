@@ -32,7 +32,7 @@
  * 
  * Description: Derived environment class for the simulated flat surface.
  * 
- * GitHub:    https://github.com/girimugundankumar/acsl-physics-sim.git
+ * GitHub:    https://github.com/andrealaffly/acsl-chrono-simulator.git
  **********************************************************************************************************************/
 
 #include "sim-flat.hpp"
@@ -61,7 +61,7 @@ void simflat::ConfigureFlatGround()
     auto floorBody = chrono_types::make_shared<chrono::ChBodyEasyBox>(
                         ::_acsl_::_flat_::FLOOR_LENGTH, ::_acsl_::_flat_::FLOOR_WIDTH, ::_acsl_::_flat_::FLOOR_HEIGHT, // Dimensions in NED frame
                         ::_acsl_::_flat_::FLOOR_DENSITY,                   // Floor Density
-                        ::_acsl_::_flat_::FLOOR_VISIBILITY,                // Visual Asset Creation
+                        true,                                              // Visual asset always created (textured below)
                         ::_acsl_::_flat_::FLOOR_COLLIDABLE,                // Collision model
                         contact_material);                                 // Surface contact material
 

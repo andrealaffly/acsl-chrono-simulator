@@ -32,7 +32,7 @@
  * 
  * Description: Derived UAV class for the simulated x8.
  * 
- * GitHub:    https://github.com/xavier1cas/acsl-chrono-simulator.git
+ * GitHub:    https://github.com/andrealaffly/acsl-chrono-simulator.git
  **********************************************************************************************************************/
 
 #ifndef SIM_X8_HPP_
@@ -65,7 +65,7 @@ public:
     //         where bodies, joints, and simulation settings live.
     //
     // This constructor *must* forward 'sys' to the base class constructor
-    // for simuav<4>, because that class stores a reference to ChSystemNSC.
+    // for simuav<NOP> (NOP = 8), because that class stores a reference to ChSystemNSC.
     // ------------------------------------------------------------------------
     simx8(chrono::ChSystemNSC& sys) // <-- Call the base class constructor, Set the wing data.
         : _acsl_::_uav_::simuav<NOP>(sys, ::_acsl_::_uav_::_aerofoil_::AirFoilType::NONE)  

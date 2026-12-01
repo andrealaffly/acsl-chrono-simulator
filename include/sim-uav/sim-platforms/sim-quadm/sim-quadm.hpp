@@ -32,7 +32,7 @@
  * 
  * Description: Derived UAV class for the simulated medium quadcopter.
  * 
- * GitHub:    https://github.com/girimugundankumar/acsl-physics-sim.git
+ * GitHub:    https://github.com/andrealaffly/acsl-chrono-simulator.git
  **********************************************************************************************************************/
 
 #ifndef SIM_QUADM_HPP_

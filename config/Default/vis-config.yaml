@@ -58,7 +58,7 @@ camera:
   mv_cam_chase_ht: 1.0
 
   # (m) Distance the camera is placed in x (NED) 
-  mv_cam_chase_dt: 1.0
+  mv_cam_chase_dt: 0.5
   
 # ============================================================================
 # Render options for assets
@@ -91,7 +91,7 @@ render:
   # Toggle shadow rendering (GPU-intensive)
   render_shadows: false
 
-  # Visualize collision/contact boundaries
+  # Visualize collision/contact boundaries (Irrlicht only feature)
   render_collision_zones: false
 
 

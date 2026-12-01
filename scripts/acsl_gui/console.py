@@ -63,10 +63,13 @@ from .ansi import AnsiConsole
 
 
 class ProcessConsole:
+    """A scrolling, colored console that runs commands and streams their output without freezing the
+    GUI."""
     POLL_INTERVAL_MS = 15
     MAX_POLL_WORK_MS = 20
 
     def __init__(self, parent: tk.Widget, root: tk.Misc) -> None:
+        """Build the text widget and scrollbar inside .frame; no process is running yet."""
         self._root = root
         self._process: Optional[subprocess.Popen] = None
         self._output_queue: "Queue[str]" = Queue()
@@ -92,19 +95,21 @@ class ProcessConsole:
 
     @property
     def running(self) -> bool:
+        """True while a started process has not exited."""
         return self._process is not None and self._process.poll() is None
 
     def write(self, text: str) -> None:
+        """Append text (with color codes) to the console and scroll to the end."""
         self._text.configure(state="normal")
         self._ansi.write(text)
         self._text.see("end")
         self._text.configure(state="disabled")
 
     # --- Running processes ----------------------------------------------------
-    # Starts `command` in `cwd`; on_exit(returncode) is called from the Tk
-    # event loop once it exits (-1 if it couldn't be started at all).
     def start(self, command: list[str], cwd: Path, on_exit: Callable[[int], None]) -> None:
         # A prior run's unterminated color can't bleed into this one.
+        """Start command in cwd and stream its output. on_exit(returncode) is called from the Tk
+        event loop once it exits (-1 if it couldn't be started)."""
         self._ansi.reset()
         self.write(f"\n$ {' '.join(command)}   (in {cwd})\n")
         try:
@@ -124,6 +129,7 @@ class ProcessConsole:
         process = self._process
 
         def reader() -> None:
+            """Background thread: queue each output line, then reap the process."""
             assert process.stdout is not None
             for line in process.stdout:
                 self._output_queue.put(line)
@@ -132,15 +138,17 @@ class ProcessConsole:
         threading.Thread(target=reader, daemon=True).start()
         self._poll_output(on_exit)
 
-    # Runs a sequence of commands in cwd, one after another, stopping (and
-    # reporting that step's exit code) the first time one fails.
     def run_steps(self, commands: list[list[str]], cwd: Path, on_exit: Callable[[int], None]) -> None:
+        """Run commands in cwd one after another, stopping at (and reporting the exit code of) the
+        first one that fails."""
         def run_step(index: int) -> None:
+            """Start command number index, or report success when all have run."""
             if index >= len(commands):
                 on_exit(0)
                 return
 
             def step_exit(returncode: int) -> None:
+                """Go on to the next command, or stop with this failure code."""
                 if returncode != 0:
                     on_exit(returncode)
                 else:
@@ -150,9 +158,9 @@ class ProcessConsole:
 
         run_step(0)
 
-    # SIGINT (Ctrl+C) asks a process to shut down cleanly; no signal means
-    # terminate().
     def send_signal(self, sig: Optional[signal.Signals] = None) -> None:
+        """Send sig to the running process (SIGINT asks for a clean shutdown); no signal means
+        terminate()."""
         process = self._process
         if process is None or process.poll() is not None:
             return
@@ -164,9 +172,9 @@ class ProcessConsole:
         except ProcessLookupError:
             pass
 
-    # Blocks until the running process exits, for at most `timeout` seconds.
-    # Returns whether it exited.
     def wait(self, timeout: float) -> bool:
+        """Block until the running process exits, for at most timeout seconds. Returns whether it
+        exited."""
         process = self._process
         if process is None:
             return True
@@ -186,6 +194,8 @@ class ProcessConsole:
         # per color run), so the same cap that's safe for plain text can
         # still block for a while once color is involved. Capping by a
         # wall-clock work budget instead adapts to that automatically.
+        """Move queued output into the text widget for at most MAX_POLL_WORK_MS. Returns whether
+        anything was written."""
         any_output = False
         deadline = time.monotonic() + (self.MAX_POLL_WORK_MS / 1000)
         self._text.configure(state="normal")
@@ -203,6 +213,7 @@ class ProcessConsole:
         return any_output
 
     def _poll_output(self, on_exit: Callable[[int], None]) -> None:
+        """Timer loop: drain output and report the exit as soon as the process ends."""
         self._drain_once()
 
         # Whether the process has exited is checked directly via poll()
@@ -223,8 +234,8 @@ class ProcessConsole:
             return
         self._root.after(self.POLL_INTERVAL_MS, lambda: self._poll_output(on_exit))
 
-    # Keeps flushing leftover queued output after the process has already
-    # exited and the page has already gone back to idle.
     def _drain_remaining(self) -> None:
+        """Keep flushing leftover output after the process has exited and the page has gone back to
+        idle."""
         if self._drain_once():
             self._root.after(self.POLL_INTERVAL_MS, self._drain_remaining)

@@ -93,6 +93,7 @@ MODE_DESCRIPTIONS = {
 
 def _is_number(value: Any) -> bool:
     # bool is a subclass of int in Python, but a true/false switch is not a gain.
+    """True for an int or float gain value (bools are switches, not gains)."""
     return isinstance(value, (int, float)) and not isinstance(value, bool)
 
 
@@ -118,7 +119,11 @@ class Entry:
 
     @property
     def summary(self) -> str:
-        return f"{self.shape[0]}x{self.shape[1]} matrix" if self.kind == "matrix" else "scalar"
+        """Short shape description for the GUI, e.g. '3x3 matrix' or 'scalar'."""
+        if self.kind != "matrix":
+            return "scalar"
+        # A malformed matrix (e.g. ragged rows) has an empty shape; label it instead of crashing the listing
+        return f"{self.shape[0]}x{self.shape[1]} matrix" if len(self.shape) == 2 else "matrix (invalid shape)"
 
 
 def _matrix_modes(entry: dict) -> tuple[list[str], tuple[int, ...]]:
@@ -155,6 +160,7 @@ def discover_entries(gains: dict, exclude_patterns: list[str]) -> list[Entry]:
     entries: list[Entry] = []
 
     def walk(node: dict, prefix: str) -> None:
+        """Recurse through the gains dict, recording every matrix and nonzero scalar as an Entry."""
         for key, value in node.items():
             path = f"{prefix}.{key}" if prefix else str(key)
             excluded = any(fnmatch.fnmatchcase(path.lower(), pattern) for pattern in patterns)
@@ -224,6 +230,7 @@ def _build_block(baseline: dict, selection: Selection) -> _Block:
         signs, x0, lower, upper = _log_genes([float(reference)], span)
 
         def value_of(genes: np.ndarray) -> float:
+            """The scalar a gene stands for (sign kept from the baseline; integer entries rounded)."""
             value = signs[0] * math.exp(genes[0])
             if not isinstance(reference, int):
                 return value
@@ -249,6 +256,7 @@ def _build_block(baseline: dict, selection: Selection) -> _Block:
     flat = not isinstance(reference["matrix"][0], list)
 
     def write(data: dict, values: np.ndarray) -> None:
+        """Store a matrix back into the gains dict, flat if the file had it flat."""
         get_dotted(data, path)["matrix"] = values[:, 0].tolist() if flat else values.tolist()
 
     # diagonal / elements: one log-space gene per chosen nonzero cell; every
@@ -259,9 +267,11 @@ def _build_block(baseline: dict, selection: Selection) -> _Block:
         signs, x0, lower, upper = _log_genes([matrix[cell] for cell in cells], span)
 
         def cell_values(genes: np.ndarray) -> list[float]:
+            """The tuned values of the chosen cells, one per gene."""
             return [sign * math.exp(gene) for sign, gene in zip(signs, genes)]
 
         def apply_cells(data: dict, genes: np.ndarray) -> None:
+            """Write the tuned cells into a copy of the baseline matrix."""
             values = matrix.copy()
             for cell, value in zip(cells, cell_values(genes)):
                 values[cell] = value
@@ -291,9 +301,11 @@ def _build_block(baseline: dict, selection: Selection) -> _Block:
         upper.append(value + half_range)
 
     def factor_values(genes: np.ndarray) -> list[float]:
+        """Cholesky-factor entries from genes: log-space on the diagonal, linear below it."""
         return [math.exp(gene) if i == j else float(gene) for (i, j), gene in zip(cells, genes)]
 
     def apply_full(data: dict, genes: np.ndarray) -> None:
+        """Rebuild the full matrix as L*L^T, so it stays symmetric positive definite."""
         lower_factor = np.zeros((size, size))
         for cell, value in zip(cells, factor_values(genes)):
             lower_factor[cell] = value
@@ -314,6 +326,8 @@ class GainsCodec:
     """
 
     def __init__(self, baseline: dict, selections: list[Selection], exclude_patterns: list[str]) -> None:
+        """Validate every selection against the gains file and build the gene layout (names, x0 and
+        bounds)."""
         if not selections:
             raise ValueError("nothing selected to tune (the 'tune' list is empty)")
 

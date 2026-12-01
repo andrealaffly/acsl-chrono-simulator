@@ -32,7 +32,7 @@
  * Description: The brains of the acsl physics simulator. This file is responsible for running the simulation mode
  *              (HIL, SIL, MIL simulations) and loading the appropirate uav into the simulation.
  * 
- * GitHub:    https://github.com/girimugundankumar/acsl-physics-sim.git
+ * GitHub:    https://github.com/andrealaffly/acsl-chrono-simulator.git
  **********************************************************************************************************************/
 
 #ifndef SIM_BRIDGE_HPP_

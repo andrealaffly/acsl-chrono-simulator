@@ -34,7 +34,7 @@
  *              Riccati backward pass followed by a line search on the nonlinear model. The decision variables are
  *              the four individual motor thrusts, so the per motor thrust limits are enforced exactly.
  *
- * GitHub:    https://github.com/girimugundankumar/acsl-physics-sim.git
+ * GitHub:    https://github.com/andrealaffly/acsl-chrono-simulator.git
  **********************************************************************************************************************/
 
 #ifndef NMPC_QUADM_HPP_

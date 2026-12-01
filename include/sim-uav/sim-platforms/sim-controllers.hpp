@@ -31,7 +31,7 @@
  * 
  * Description: Header only file to include all the platforms' controllers.
  * 
- * GitHub:    https://github.com/girimugundankumar/acsl-physics-sim.git
+ * GitHub:    https://github.com/andrealaffly/acsl-chrono-simulator.git
  **********************************************************************************************************************/
 
 #ifndef SIM_CONTROLLERS_HPP_
@@ -63,8 +63,8 @@
 
   Notes:
     - Keep includes grouped and sorted alphabetically for maintainability.
-    - This file is intentionally limited to includes and the **controllers** struct —
-      no functional or simulation logic belongs here.
+    - This file holds the controller includes and the **controllers** struct, which owns
+      selection validation (validateExclusiveSelection) and construction (createSelectedController).
 ==================================================================================================================== */
 
 
@@ -99,12 +99,12 @@ namespace _bridge_
 //
 // Purpose:
 //   Holds grouped controller selection flags for each UAV platform. Each inner
-//   struct (qrbp, x8copter, tailsitter) contains boolean flags for available
+//   struct (qrbp, tailsitter, quadm, x8) contains boolean flags for available
 //   control algorithms (e.g., PID, MRAC).
 //
 // Pattern:
-//   1) For each platform (e.g., qrbp, x8copter), add controller flags inside
-//      the matching inner struct, named for clarity (e.g., pid, mrac, tlmrac).
+//   1) For each platform (e.g., qrbp, x8), add controller flags inside
+//      the matching inner struct, named for clarity (e.g., mrac_omega, mrac_geometric).
 //   2) Use asVectorRef() for dynamic access and assignment, regardless of the
 //      concrete platform or controller set.
 //
@@ -215,14 +215,16 @@ struct controllers
     //   specified platform.
     //
     // Parameters:
-    //   platform    - String name ("qrbp", "x8copter", "tailsitter") indicating
+    //   platform    - String name ("qrbp", "tailsitter", "quadm", "x8") indicating
 		// 							   current active platform attached to the system
     //   logger      - Reference to the simulator's logging instance.
     //   trajectory  - Reference to the currently active trajectory object.
     //
     // Returns:
     //   std::unique_ptr<controller_base> to the newly created controller.
-    //   Returns nullptr if selection is invalid or not implemented.
+    //   An invalid selection (none, more than one, or wrong platform) stops the simulator
+    //   in validateExclusiveSelection. Returns nullptr only if the selected controller has
+    //   no branch below (not implemented); the bridge then stops with an error.
     //
     // Workflow:
     //   1. Calls validateExclusiveSelection(platform) to verify the selection,
@@ -233,7 +235,7 @@ struct controllers
     //   4. Returns a base-class pointer for polymorphic control.
     //
     // Notes:
-    //   - Return nullptr for unimplemented controller types or mismatches.
+    //   - Returns nullptr only for a selected controller with no branch below.
     // -------------------------------------------------------------------------
     std::unique_ptr< ::_acsl_::_control_::controller_base >
     createSelectedController(std::string platform,
@@ -307,8 +309,7 @@ struct controllers
             return std::make_unique< ::_acsl_::_quadm_::_nmpc_hybrid_::nmpc_hybrid >(logger, trajectory);
         }
         // [Add more else if branches for other controllers as needed]
-        // e.g., x8copter and tailsitter controllers
-        // else if (active.first == "x8copter" && active.second == "pid") { ... }
+        // e.g., else if (active.first == "<platform>" && active.second == "<controller>") { ... }
 
         return nullptr;
     }

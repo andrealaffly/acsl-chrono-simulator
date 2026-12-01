@@ -11,7 +11,7 @@ This codebase is designed to work along with the freeware, open-source, PX4-comp
 
 - **RAM:** At least 16 GB
 - **GPU:** Nvidia
-- **Operating System:** Ubuntu 20.04 or above, Windows 11 WSL2.
+- **Operating System:** Ubuntu 22.04 or 24.04 (native or Windows 11 WSL2).
 
 #### Example - Ideal Setup
 

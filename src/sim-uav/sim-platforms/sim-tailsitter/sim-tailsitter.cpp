@@ -31,7 +31,7 @@
  * 
  * Description: Derived UAV class for the simulated tailsitter.
  * 
- * GitHub:    https://github.com/girimugundankumar/acsl-physics-sim.git
+ * GitHub:    https://github.com/andrealaffly/acsl-chrono-simulator.git
  **********************************************************************************************************************/
 
 #include "sim-tailsitter.hpp"

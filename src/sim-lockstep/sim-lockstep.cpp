@@ -31,7 +31,7 @@
  *
  * Description: Implementation of the lockstep client to the ACSL flightstack (see sim-lockstep.hpp).
  *
- * GitHub:    https://github.com/girimugundankumar/acsl-physics-sim.git
+ * GitHub:    https://github.com/andrealaffly/acsl-chrono-simulator.git
  **********************************************************************************************************************/
 
 #include "sim-lockstep.hpp"

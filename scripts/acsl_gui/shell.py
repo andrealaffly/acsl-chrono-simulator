@@ -63,11 +63,14 @@ LOGO_MAX_WIDTH = 620
 
 
 class AppShell:
+    """The main window: header with logo, sidebar navigation, page area and status bar."""
     WINDOW_WIDTH = 1500
     WINDOW_HEIGHT = 860
     SIDEBAR_WIDTH = 220
 
     def __init__(self, repo_dir: Path) -> None:
+        """Create the (hidden) Tk window, apply the theme and lay out the shell; pages are added
+        later."""
         self.repo_dir = repo_dir
         self.pages: list[Page] = []
         self.root = tk.Tk()
@@ -91,7 +94,8 @@ class AppShell:
 
     # --- Assets -------------------------------------------------------------
     def _load_logo(self) -> Optional[tk.PhotoImage]:
-        logo_path = self.repo_dir / "chrono-assets" / "sim-assets" / "acsl_sim_logo.jpeg"
+        """Load the ACSL logo, shrunk to fit LOGO_MAX_WIDTH; None if it's missing or unreadable."""
+        logo_path = self.repo_dir / "chrono-assets" / "sim-assets" / "acsl_sim_logo.png"
         if not logo_path.is_file():
             return None
         try:
@@ -122,12 +126,14 @@ class AppShell:
 
     # --- Layout ---------------------------------------------------------
     def _center_window(self) -> None:
+        """Place the window in the middle of the screen."""
         self.root.update_idletasks()
         x = max(0, (self.root.winfo_screenwidth() - self.WINDOW_WIDTH) // 2)
         y = max(0, (self.root.winfo_screenheight() - self.WINDOW_HEIGHT) // 2)
         self.root.geometry(f"{self.WINDOW_WIDTH}x{self.WINDOW_HEIGHT}+{x}+{y}")
 
     def _build_window(self) -> None:
+        """Lay out the header, sidebar, content area and status footer."""
         outer = ttk.Frame(self.root, style="App.TFrame")
         outer.pack(fill="both", expand=True)
 
@@ -160,6 +166,8 @@ class AppShell:
 
     # --- Page management ------------------------------------------------
     def show_page(self, key: str) -> None:
+        """Show the page with this key, building it on first visit, and highlight its sidebar
+        button."""
         page = next((p for p in self.pages if p.key == key), None)
         if page is None:
             return
@@ -179,12 +187,20 @@ class AppShell:
             button.configure(style="NavActive.TButton" if page_key == key else "Nav.TButton")
         self._active_key = key
 
+    def set_nav_locked(self, locked: bool, keep: Optional[str] = None) -> None:
+        """Disable every sidebar button except `keep` (used while a GA session runs)."""
+        for page_key, button in self._nav_buttons.items():
+            button.state(["disabled"] if locked and page_key != keep else ["!disabled"])
+
     # --- Shared helpers for pages -----------------------------------------
     def set_status(self, message: str) -> None:
+        """Show a message in the status bar."""
         self._status_var.set(message)
 
     # --- Lifecycle --------------------------------------------------------
     def _on_close(self) -> None:
+        """Window close: confirm if any page has unsaved or running work, let pages clean up, then
+        quit."""
         unsaved = [p.label for p in self.pages if p.has_unsaved_changes()]
         if unsaved:
             proceed = dialogs.ask_yes_no(
@@ -201,4 +217,5 @@ class AppShell:
         self.root.destroy()
 
     def run(self) -> None:
+        """Run the Tk event loop until the window closes."""
         self.root.mainloop()

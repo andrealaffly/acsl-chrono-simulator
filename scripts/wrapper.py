@@ -114,18 +114,22 @@ CLEAR_LINE = "\r"
 
 
 def _info(message: str) -> None:
+    """Print a green [INFO] wrapper line (clearing the status line first)."""
     print(f"{CLEAR_LINE}{COLOR_GREEN}[INFO] [--ACSL WRAPPER--] {message}{COLOR_RESET}")
 
 
 def _warning(message: str) -> None:
+    """Print an orange [WARN] wrapper line."""
     print(f"{CLEAR_LINE}{COLOR_ORANGE}[WARN] [--ACSL WRAPPER--] {message}{COLOR_RESET}")
 
 
 def _error(message: str) -> None:
+    """Print a red [ERROR] wrapper line to stderr."""
     print(f"{CLEAR_LINE}{COLOR_RED}[ERROR] [--ACSL WRAPPER--] {message}{COLOR_RESET}", file=sys.stderr)
 
 
 def _status_line(completed: int, total: int, running: int, succeeded: int, failed: int, elapsed: float) -> None:
+    """Redraw the one-line progress summary in place (completed, running, ok, failed, elapsed)."""
     print(
         f"{CLEAR_LINE}{COLOR_BLUE}[WRAPPER] runs {completed}/{total} complete | "
         f"{running} running | {succeeded} ok | {failed} failed | elapsed {elapsed:0.0f}s{COLOR_RESET}",
@@ -134,9 +138,9 @@ def _status_line(completed: int, total: int, running: int, succeeded: int, faile
     )
 
 
-# Reads a YAML config file, exiting with an error if it can't be opened --
-# mirrors the ifstream check in simlog::ConfigureLogDirectoryWrapperRun.
 def _load_yaml(path: Path) -> dict:
+    """Read a YAML config file, exiting with an error if it can't be opened (mirrors the ifstream
+    check in simlog::ConfigureLogDirectoryWrapperRun)."""
     if not path.is_file():
         _error(f"COULD NOT OPEN CONFIG FILE: {path}")
         sys.exit(1)
@@ -144,10 +148,9 @@ def _load_yaml(path: Path) -> dict:
         return yaml.safe_load(handle) or {}
 
 
-# Mirrors platforms::validateExclusiveSelection: exactly one platform must be
-# selected in sim-config.yaml, and wrapper.py needs to know which one to find
-# the right sim-log/<platform>/wrapper directory.
 def _get_active_platform(sim_config: dict) -> str:
+    """The one platform selected in sim-config.yaml, needed to find sim-log/<platform>/wrapper.
+    Exits unless exactly one is selected (mirrors platforms::validateExclusiveSelection)."""
     platforms = sim_config.get("platform", {}) or {}
     active = [name for name, enabled in platforms.items() if enabled]
     if len(active) != 1:
@@ -158,11 +161,14 @@ def _get_active_platform(sim_config: dict) -> str:
 
 @dataclass
 class WrapperSettings:
+    """How many runs to do in total and how many at once."""
     total_runs: int
     concurrent_runs: int
 
 
 def _read_wrapper_settings(wrapper_config: dict) -> WrapperSettings:
+    """Read and sanity-check wrapper-config.yaml: total_runs must be positive; concurrent_runs is
+    clamped to 1..total_runs."""
     settings = wrapper_config.get("wrapper", {}) or {}
     total_runs = int(settings.get("total_runs", 0))
     concurrent_runs = int(settings.get("concurrent_runs", 1))
@@ -180,16 +186,17 @@ def _read_wrapper_settings(wrapper_config: dict) -> WrapperSettings:
     return WrapperSettings(total_runs=total_runs, concurrent_runs=concurrent_runs)
 
 
-# Path to the session marker the C++ side reads to survive a midnight
-# rollover mid-session (sim-logger.cpp, ConfigureLogDirectoryWrapperRun
-# STEP 3.1 -- currently commented out/experimental there). wrapper.py owns
-# closing it out: the executable can only ever see "am I still active", it
-# has no way to know when the *whole* wrapper session is done.
 def _session_marker_path(platform: str) -> Path:
+    """The session marker the C++ side reads to keep every run of this session in one batch_NNN
+    folder (sim-logger.cpp, ConfigureLogDirectoryWrapperRun step 2). A run joins the batch only
+    while the marker is 'active' and holds this script's PID. wrapper.py owns closing it out: the
+    executable can't know when the whole session is done."""
     return REPO_DIR / "sim-log" / platform / "wrapper" / ".session.bak"
 
 
 def _deactivate_session_marker(platform: str) -> None:
+    """Mark the session marker inactive so later runs start a new batch (skipped if no run ever
+    created the wrapper folder)."""
     marker = _session_marker_path(platform)
     if not marker.parent.is_dir():
         return  # No run ever got far enough to create the wrapper directory.
@@ -202,16 +209,16 @@ def _deactivate_session_marker(platform: str) -> None:
 
 @dataclass
 class _RunHandle:
+    """One launched simulation: its index, process, console log file and start time."""
     run_index: int
     process: subprocess.Popen
     log_file: BinaryIO
     started_at: float
 
 
-# Launches one simulation. Each run's console output is captured to its own
-# log file (rather than inherited) so concurrent runs' output doesn't
-# interleave on top of the status line below.
 def _launch_run(run_index: int, console_dir: Path) -> _RunHandle:
+    """Launch one simulation. Its console output goes to its own log file so concurrent runs don't
+    interleave on top of the status line."""
     log_path = console_dir / f"run_{run_index + 1:03d}.log"
     log_file = log_path.open("wb")
     process = subprocess.Popen(
@@ -224,10 +231,9 @@ def _launch_run(run_index: int, console_dir: Path) -> _RunHandle:
     return _RunHandle(run_index=run_index, process=process, log_file=log_file, started_at=time.monotonic())
 
 
-# Stops any still-running simulations (SIGINT first, then SIGKILL if a run
-# doesn't wind down in time) and closes their log files. Runs on every exit
-# path -- normal completion, Ctrl+C, or an unexpected error.
 def _terminate_all(active: Dict[int, _RunHandle]) -> None:
+    """Stop any still-running simulations (SIGINT, then SIGKILL after 5 s) and close their log
+    files. Runs on every exit path: normal completion, Ctrl+C or an error."""
     for handle in active.values():
         if handle.process.poll() is None:
             handle.process.send_signal(signal.SIGINT)
@@ -243,7 +249,24 @@ def _terminate_all(active: Dict[int, _RunHandle]) -> None:
         handle.log_file.close()
 
 
+def _next_batch_name(wrapper_dir: Path) -> str:
+    """The batch folder the simulator will create for this session: one past the highest existing
+    batch_NNN (a new wrapper process always gets a new batch on the C++ side). Console logs use
+    the same name so they line up with the run folders."""
+    numbers = [int(p.name[len("batch_"):]) for p in wrapper_dir.glob("batch_*")
+               if p.is_dir() and p.name[len("batch_"):].isdigit()]
+    return f"batch_{max(numbers, default=0) + 1:03d}"
+
+
+def _raise_keyboard_interrupt(signum, frame) -> None:
+    """Turn SIGTERM into the same KeyboardInterrupt as Ctrl+C, so main()'s finally block stops the
+    runs and closes the session marker."""
+    raise KeyboardInterrupt
+
+
 def main() -> int:
+    """Run total_runs simulations, concurrent_runs at a time, showing a live status line. Returns 0
+    if every run succeeded, 1 if any failed, 130 if interrupted."""
     sim_config = _load_yaml(SIM_CONFIG_PATH)
     if not sim_config.get("mode", {}).get("enable_wrapper", False):
         _warning("mode.enable_wrapper is false in sim-config.yaml -- nothing to do")
@@ -256,7 +279,8 @@ def main() -> int:
         _error(f"SIMULATOR EXECUTABLE NOT FOUND: {EXECUTABLE} (build it first)")
         return 1
 
-    console_dir = REPO_DIR / "sim-log" / platform / "wrapper" / "console"
+    wrapper_dir = REPO_DIR / "sim-log" / platform / "wrapper"
+    console_dir = wrapper_dir / "console" / _next_batch_name(wrapper_dir)
     console_dir.mkdir(parents=True, exist_ok=True)
 
     _info(
@@ -272,10 +296,9 @@ def main() -> int:
     last_launch_time: Optional[float] = None
     session_start = time.monotonic()
 
-    # Starts the next queued run, if any are left, staggered STAGGER_SECONDS
-    # after the previous launch. Called both to prime the initial concurrent
-    # batch and to backfill a slot freed up by a finished run.
     def launch_next() -> None:
+        """Start the next queued run, if any are left, staggered STAGGER_SECONDS after the previous
+        launch. Used both to fill the initial slots and to refill a slot freed by a finished run."""
         nonlocal next_run_index, last_launch_time
         if next_run_index >= settings.total_runs:
             return
@@ -286,6 +309,11 @@ def main() -> int:
         active[next_run_index] = _launch_run(next_run_index, console_dir)
         next_run_index += 1
         last_launch_time = time.monotonic()
+
+    # Ctrl+C, the GUI's Quit (SIGINT) and SIGTERM all end the session cleanly through the finally below.
+    # SIGINT is installed explicitly: a process started in the background inherits it as "ignored".
+    signal.signal(signal.SIGINT, signal.default_int_handler)
+    signal.signal(signal.SIGTERM, _raise_keyboard_interrupt)
 
     try:
         for _ in range(min(settings.concurrent_runs, settings.total_runs)):

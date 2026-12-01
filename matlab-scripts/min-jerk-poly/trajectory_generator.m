@@ -38,7 +38,7 @@
 % Description: This live script is used to generate trajectories from
 %              points.
 %
-% GitHub: https://github.com/girimugundankumar/qrbp-unwinding-constraints.git   
+% GitHub: https://github.com/andrealaffly/acsl-chrono-simulator.git   
 %%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
 
 % NOTE: Requries the UAV Toolbox
@@ -129,20 +129,25 @@ jerk.y(ii) = polyval(jerk.coef.y(segment(ii),:), t_adjusted(ii));
 jerk.z(ii) = polyval(jerk.coef.z(segment(ii),:), t_adjusted(ii));
 
 if (traj.set_yaw_zero)
+    % Trajectory-making aid only: set_yaw_zero is not exported to the C++
+    % JSON. The simulator always computes the heading from the velocity.
     yaw(ii) = 0.0;
     yaw_dot(ii) = 0.0;
     yaw_dot_dot(ii) = 0.0;
 else
-    if t_adjusted(ii) == 0
-        yaw(ii) = 0;
+    % Mirrors the C++ runtime (minjerkpoly::updateUserDefinedYaw): the yaw
+    % starts at 0 and holds its previous value when the XY speed is below
+    % 1e-3 m/s or after the last waypoint.
+    if ii == 1
+        yaw_prev = 0;
+    else
+        yaw_prev = yaw(ii-1);
+    end
+
+    if velocity.norm2D(ii) < 1e-3 || t(ii) >= traj.tpts(end)
+        yaw(ii) = yaw_prev;
         yaw_dot(ii) = 0;
         yaw_dot_dot(ii) = 0;
-    
-    elseif t_adjusted(ii) > 0 & velocity.norm2D(ii) < 1e-2
-        yaw(ii) = yaw(ii-1);
-        yaw_dot(ii) = 0;
-        yaw_dot_dot(ii) = 0;
-    
     else
         [yaw(ii), yaw_dot(ii), yaw_dot_dot(ii)] = ...
         ComputeYawTrajectory(velocity.coef.x(segment(ii),:),...  

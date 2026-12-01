@@ -110,11 +110,18 @@ def config_checks(ga_config: dict) -> list[Check]:
     except ValueError as error:
         column_problem = str(error)
     weights = get_dotted(ga_config, "objectives.weights")
-    positive = isinstance(weights, dict) and any(float(value) > 0 for value in weights.values())
+    values = [float(value) for value in weights.values()] if isinstance(weights, dict) else []
+    positive = any(value > 0 for value in values) and all(value >= 0 for value in values)
+    # A crash must score worse than any completed run (same defaults as metrics.Scorer)
+    penalty = float(get_dotted(ga_config, "crash.penalty_base") or 1000.0)
+    cap = float(get_dotted(ga_config, "objectives.max_normalized") or 100.0)
     return [
         _check("GA algorithm", name in ALGORITHMS, f"unknown algorithm '{name}' (choose from {', '.join(ALGORITHMS)})"),
         _check("Column contract in GA config", not column_problem, column_problem),
-        _check("Objective weights", positive, "at least one weight must be positive"),
+        _check("Objective weights", positive, "weights must be zero or positive, with at least one positive"),
+        _check("Crash penalty", penalty > cap,
+               f"crash.penalty_base ({penalty:g}) must be greater than objectives.max_normalized ({cap:g}), "
+               "or crashes outrank completed runs"),
     ]
 
 

@@ -37,7 +37,7 @@
 %                                                                             
 % Description: Function obtains the derivative of a polynomial.
 %
-% GitHub: https://github.com/girimugundankumar/qrbp-unwinding-constraints.git   
+% GitHub: https://github.com/andrealaffly/acsl-chrono-simulator.git   
 %%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
 
 function poly_coeff_matrix_out = PolyDerMatrix(poly_coeff_matrix_in)

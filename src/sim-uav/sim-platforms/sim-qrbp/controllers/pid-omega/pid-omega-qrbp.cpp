@@ -32,7 +32,7 @@
  * Description: PID  with angular velocities for the QRBP. Inherts the class controller_base for the basic 
  *              functionality that is to be used for all control algorithms.
  * 
- * GitHub:    https://github.com/girimugundankumar/acsl-physics-sim.git
+ * GitHub:    https://github.com/andrealaffly/acsl-chrono-simulator.git
  **********************************************************************************************************************/
 
 #include "pid-omega-qrbp.hpp"
@@ -279,6 +279,9 @@ void pid_omega::compute_rotational_control()
     cim.u(1) = cim.tau_rot(0);
     cim.u(2) = cim.tau_rot(1);
     cim.u(3) = cim.tau_rot(2);                                             
+
+    // Pass [thrust; mx; my; mz] to the rigid-body debug path (debug.treat_as_rigid_body)
+    com_u = cim.u;
 }
 
 // Function to compute the normalized thrusts
@@ -364,9 +367,9 @@ void pid_omega::ConfigureHeaders()
         << "User Position x [m], "
         << "User Position y [m], "
         << "User Position z [m], "
-        << "User Velocity x [m], "
-        << "User Velocity y [m], "
-        << "User Velocity z [m], "
+        << "User Velocity x [m/s], "
+        << "User Velocity y [m/s], "
+        << "User Velocity z [m/s], "
         << "Desired Phi [rad], "
         << "Desired Theta [rad], "
         << "Desired Psi [rad], "
@@ -382,18 +385,18 @@ void pid_omega::ConfigureHeaders()
         << "Error in x [m], "
         << "Error in y [m], "
         << "Error in z [m], "
-        << "Integral Error in x [m], "
-        << "Integral Error in y [m], "
-        << "Integral Error in z [m], "
+        << "Integral Error in x [m s], "
+        << "Integral Error in y [m s], "
+        << "Integral Error in z [m s], "
         << "Error in vx [m/s], "
         << "Error in vy [m/s], "
         << "Error in vz [m/s], "
         << "Error in Phi [rad], "
         << "Error in Theta [rad], "
         << "Error in Psi [rad], "
-        << "Integral Error in Phi [rad], "
-        << "Integral Error in Theta [rad], "
-        << "Integral Error in Psi [rad], "
+        << "Integral Error in Phi [rad s], "
+        << "Integral Error in Theta [rad s], "
+        << "Integral Error in Psi [rad s], "
         << "Error in omega_x [rad/s], "
         << "Error in omega_y [rad/s], "
         << "Error in omega_z [rad/s], "
@@ -496,10 +499,10 @@ void pid_omega::LogData()
         << cim.u(1) << ", "
         << cim.u(2) << ", "
         << cim.u(3) << ", "
-        << cim.Thrust(0) << ", "
-        << cim.Thrust(1) << ", "
-        << cim.Thrust(2) << ", "
-        << cim.Thrust(3) << ", "
+        << cim.Sat_Thrust(0) << ", "
+        << cim.Sat_Thrust(1) << ", "
+        << cim.Sat_Thrust(2) << ", "
+        << cim.Sat_Thrust(3) << ", "
         << control_input(0) << ", "
         << control_input(1) << ", "
         << control_input(2) << ", "

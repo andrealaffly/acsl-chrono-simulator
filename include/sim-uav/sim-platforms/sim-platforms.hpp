@@ -31,7 +31,7 @@
  * 
  * Description: Header only file to include all the platforms.
  * 
- * GitHub:    https://github.com/girimugundankumar/acsl-physics-sim.git
+ * GitHub:    https://github.com/andrealaffly/acsl-chrono-simulator.git
  **********************************************************************************************************************/
 
 #ifndef SIM_PLATFORMS_HPP_
@@ -48,16 +48,9 @@
       can discover and use all available UAV platform definitions.
 
   How to add a new platform:
-    1. Include your derived UAV class header in the "Includes" section below.
-    2. Add a new `bool <platform_name>{};` member to the `platforms` struct.
-       !! The member name **must exactly match** the name used in your YAML config. !!
-    3. Update the `members()` helper inside the struct with the new entry  
-       so that `asMap()` / `asVector()` can iterate it automatically.
-    4. Update `sim-bridge.hpp` and `sim-bridge.cpp` if any platform‑specific
-       logic is needed for initialization.
-    5. Verify that the platform is listed in the YAML configuration file and  
-       that it exists in the ACSL Physics Sim database with matching `.hpp`/`.cpp`
-       implementation.
+    Follow the steps above the `platforms` struct below (asVectorRef() and
+    createSelectedUAV()). The member name **must exactly match** the name
+    used in your YAML config.
 
   Notes:
     - Keep includes grouped and sorted alphabetically for maintainability.
@@ -69,7 +62,6 @@
 // Includes for the different UAV platforms (add more as needed)
 // -----------------------------------------------------------------------------
 #include "sim-qrbp.hpp"
-// #include "sim-x8copter.hpp"
 #include "sim-tailsitter.hpp"
 #include "sim-quadm.hpp"
 #include "sim-x8.hpp"
@@ -173,7 +165,7 @@ struct platforms {
             return std::unique_ptr< ::_acsl_::_uav_::simuavbase >( new ::_acsl_::_quadm_::simquadm(sys) );
         }
         else if (active == "x8") {
-            _message_::SIMULATOR_INFO("ATTACHING X8COPTER TO THE PHYSICS SYSTEM");
+            _message_::SIMULATOR_INFO("ATTACHING X8 TO THE PHYSICS SYSTEM");
             return std::unique_ptr< ::_acsl_::_uav_::simuavbase >(
                 new ::_acsl_::_x8_::simx8(sys)
             );

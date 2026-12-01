@@ -81,23 +81,33 @@ class LogError(Exception):
 class ColumnSpec:
     """The column names the GA scores a run from (ga-config.yaml "columns")."""
 
-    time: str                    # controller time [s]
-    position_error: list[str]    # x, y, z position error [m]
-    velocity_error: list[str]    # x, y, z velocity error [m/s]
-    thrust_pattern: str          # regex with one group capturing the motor number
+    time: str                          # controller time [s]
+    position: list[str]                # x, y, z plant position [m]
+    position_reference: list[str]      # x, y, z user trajectory position [m]
+    velocity: list[str]                # x, y, z plant velocity [m/s]
+    velocity_reference: list[str]      # x, y, z user trajectory velocity [m/s]
+    thrust_pattern: str                # regex with one group capturing the motor number
 
     @classmethod
     def from_config(cls, config: dict) -> "ColumnSpec":
         """Build the spec from the GA config, raising ValueError if it's incomplete."""
         columns = config.get("columns") or {}
+        names = lambda key: [str(name) for name in columns.get(key) or []]
         spec = cls(
             time=str(columns.get("time", "")),
-            position_error=[str(name) for name in columns.get("position_error") or []],
-            velocity_error=[str(name) for name in columns.get("velocity_error") or []],
+            position=names("position"),
+            position_reference=names("position_reference"),
+            velocity=names("velocity"),
+            velocity_reference=names("velocity_reference"),
             thrust_pattern=str(columns.get("thrust_pattern", "")),
         )
-        if not (spec.time and spec.position_error and spec.velocity_error and spec.thrust_pattern):
-            raise ValueError("ga-config.yaml: 'columns' needs time, position_error, velocity_error and thrust_pattern")
+        if not (spec.time and spec.position and spec.position_reference and spec.velocity
+                and spec.velocity_reference and spec.thrust_pattern):
+            raise ValueError("ga-config.yaml: 'columns' needs time, position, position_reference, "
+                             "velocity, velocity_reference and thrust_pattern")
+        for plant, reference in (("position", "position_reference"), ("velocity", "velocity_reference")):
+            if len(getattr(spec, plant)) != len(getattr(spec, reference)):
+                raise ValueError(f"ga-config.yaml: 'columns.{plant}' and 'columns.{reference}' need the same number of entries")
         try:
             groups = re.compile(spec.thrust_pattern).groups
         except re.error as error:
@@ -109,7 +119,7 @@ class ColumnSpec:
     @property
     def required(self) -> list[str]:
         """Every fixed column name the log must contain."""
-        return [self.time, *self.position_error, *self.velocity_error]
+        return [self.time, *self.position, *self.position_reference, *self.velocity, *self.velocity_reference]
 
 
 @dataclass
@@ -122,6 +132,7 @@ class ColumnCheck:
 
     @property
     def ok(self) -> bool:
+        """True when every required column is present and none has a problem."""
         return not self.missing and not self.problems
 
     def describe(self) -> str:
@@ -207,6 +218,7 @@ class ControllerLog:
 
 
 def _to_float(text: str) -> float:
+    """Parse a log cell, giving NaN for anything that isn't a number."""
     try:
         return float(text)
     except ValueError:

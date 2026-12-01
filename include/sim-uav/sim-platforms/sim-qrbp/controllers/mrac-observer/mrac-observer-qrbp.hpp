@@ -31,7 +31,7 @@
  * 
  * Description: Header file for mrac omega controller for the QRBP along with the observer estimating the position.
  * 
- * GitHub:    https://github.com/girimugundankumar/acsl-physics-sim.git
+ * GitHub:    https://github.com/andrealaffly/acsl-chrono-simulator.git
  **********************************************************************************************************************/
 
 #ifndef MRAC_OBSERVER_QRBP_HPP_

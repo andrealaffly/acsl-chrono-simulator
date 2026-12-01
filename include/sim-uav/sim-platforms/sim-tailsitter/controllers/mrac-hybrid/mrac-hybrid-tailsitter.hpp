@@ -31,7 +31,7 @@
  * 
  * Description: Header file for mrac hybrid geometric controller for the tailsitter.
  * 
- * GitHub:    https://github.com/girimugundankumar/acsl-physics-sim.git
+ * GitHub:    https://github.com/andrealaffly/acsl-chrono-simulator.git
  **********************************************************************************************************************/
 
 #ifndef MRAC_HYRBID_TAILSITTER_HPP_

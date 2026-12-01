@@ -155,19 +155,22 @@ class SimContext:
 
     @property
     def controller_dir(self) -> Path:
+        """Folder holding this controller's gains file (and its baseline/tuned subfolders)."""
         return self.gains_path.parent
 
     @property
     def baseline_dir(self) -> Path:
+        """Where the session's snapshot of the original gains is kept."""
         return self.controller_dir / BASELINE_FOLDER
 
     @property
     def tuned_dir(self) -> Path:
+        """Where the GA writes its tuned gains files."""
         return self.controller_dir / TUNED_FOLDER
 
     @property
     def wrapper_log_dir(self) -> Path:
-        """Where wrapper-mode runs log: sim-log/<platform>/wrapper/<date>/run_N/."""
+        """Where wrapper-mode runs log: sim-log/<platform>/wrapper/batch_NNN/run_N/."""
         return SIM_LOG_DIR / self.platform / "wrapper"
 
     @property
@@ -177,6 +180,7 @@ class SimContext:
 
     @property
     def label(self) -> str:
+        """'platform / CONTROLLER' text used in messages."""
         return f"{self.platform} / {self.controller_name}"
 
 
@@ -186,6 +190,19 @@ def resolve_context() -> SimContext:
     platform = _exclusive_selection(sim_config.get("platform"), "platform")
     controllers = (sim_config.get("controller") or {}).get(platform)
     controller_key = _exclusive_selection(controllers, f"controller for platform '{platform}'")
+
+    # The simulator counts enabled controllers across every platform, not just
+    # the active one (validateExclusiveSelection in sim-controllers.hpp), so a
+    # controller left on under another platform must be rejected here too.
+    others = [
+        f"{other}.{name}"
+        for other, group in (sim_config.get("controller") or {}).items()
+        if other != platform and isinstance(group, dict)
+        for name, enabled in group.items()
+        if enabled is True
+    ]
+    if others:
+        raise ConfigError("Two controllers picked in sim-config.yaml")
     return SimContext(platform, controller_key, sim_config, load_yaml(VIS_CONFIG_PATH))
 
 

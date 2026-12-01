@@ -32,7 +32,7 @@
  * Description: PID with geometric and angular velocities for the QRBP. Inherts the class controller_base for the basic 
  *              functionality that is to be used for all control algorithms.
  * 
- * GitHub:    https://github.com/girimugundankumar/acsl-physics-sim.git
+ * GitHub:    https://github.com/andrealaffly/acsl-chrono-simulator.git
  **********************************************************************************************************************/
 
 #include "pid-geometric-qrbp.hpp"
@@ -339,6 +339,9 @@ void pid_geometric::compute_rotational_control()
     cim.u(1) = cim.tau_rot(0);
     cim.u(2) = cim.tau_rot(1);
     cim.u(3) = cim.tau_rot(2);
+
+    // Pass [thrust; mx; my; mz] to the rigid-body debug path (debug.treat_as_rigid_body)
+    com_u = cim.u;
 }
 
 // Function to compute the normalized thrusts
@@ -411,22 +414,22 @@ void pid_geometric::ConfigureHeaders()
     oss << ", "
         << "Controller Time [s], "
         << "Algorithm Execution Time [us], "
-        << "user x [m], "
-        << "user y [m], "
-        << "user z [m], "
-        << "user vx [m/s], "
-        << "user vy [m/s], "
-        << "user vz [m/s], "
-        << "user ax [m/s2], "
-        << "user ay [m/s2], "
-        << "user az [m/s2], "
-        << "user psi [rad], "
-        << "x [m], "
-        << "y [m], "
-        << "z [m], "
-        << "vx [m/s], "
-        << "vy [m/s], "
-        << "vz [m/s], "
+        << "User Position x [m], "
+        << "User Position y [m], "
+        << "User Position z [m], "
+        << "User Velocity x [m/s], "
+        << "User Velocity y [m/s], "
+        << "User Velocity z [m/s], "
+        << "User Acceleration x [m/s^2], "
+        << "User Acceleration y [m/s^2], "
+        << "User Acceleration z [m/s^2], "
+        << "User Yaw [rad], "
+        << "Position x [m], "
+        << "Position y [m], "
+        << "Position z [m], "
+        << "Velocity x [m/s], "
+        << "Velocity y [m/s], "
+        << "Velocity z [m/s], "
         << "omega x [rad/s], "
         << "omega y [rad/s], "
         << "omega z [rad/s], "
@@ -470,10 +473,10 @@ void pid_geometric::ConfigureHeaders()
         << "u2 [Nm], "
         << "u3 [Nm], "
         << "u4 [Nm], "
-        << "T1 [N], "
-        << "T2 [N], "
-        << "T3 [N], "
-        << "T4 [N], "
+        << "Thrust Motor 1 [N], "
+        << "Thrust Motor 2 [N], "
+        << "Thrust Motor 3 [N], "
+        << "Thrust Motor 4 [N], "
         << "Normalized Thrust 1 [-], "
         << "Normalized Thrust 2 [-], "
         << "Normalized Thrust 3 [-], "

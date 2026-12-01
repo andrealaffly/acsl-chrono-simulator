@@ -31,7 +31,7 @@
  * 
  * Description: Header file for common hardcoded qrbp parameters that are common for all controllers.
  * 
- * GitHub:    https://github.com/girimugundankumar/acsl-physics-sim.git
+ * GitHub:    https://github.com/andrealaffly/acsl-chrono-simulator.git
  **********************************************************************************************************************/
 
 #ifndef QRBP_PARAMETER_FILE_HPP_

@@ -31,7 +31,7 @@
  * 
  * Description: Header file for the common aerofoil coefficient base.
  * 
- * GitHub:    https://github.com/girimugundankumar/acsl-physics-sim.git
+ * GitHub:    https://github.com/andrealaffly/acsl-chrono-simulator.git
  **********************************************************************************************************************/
 #ifndef SIM_AEROFOIL_COEFF_BASE_HPP_
 #define SIM_AEROFOIL_COEFF_BASE_HPP_

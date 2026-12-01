@@ -31,7 +31,7 @@
  * 
  * Description: Class file for the uav baseclass
  * 
- * GitHub:    https://github.com/girimugundankumar/acsl-physics-sim.git
+ * GitHub:    https://github.com/andrealaffly/acsl-chrono-simulator.git
  **********************************************************************************************************************/
 
 #ifndef SIM_UAV_TPP_
@@ -57,7 +57,7 @@ namespace _uav_
 //   1. Create the reference body for the NED frame.
 //   2. Make it fixed (immovable).
 //   3. Position it at the world origin.
-//   4. Orient it correctly so the Chrono world (ENU) frame aligns as expected
+//   4. Orient it correctly so the Chrono world frame (Y-up: x = North, y = Up, z = East) aligns as expected
 //      with the UAV's NED convention.
 //   5. Add it to the simulation system.
 //
@@ -88,7 +88,7 @@ void simuav<nop>::SetupInertialNEDFrame()
     // ------------------------------------------------------------------------
     // STEP 4 – Orient the frame to define NED relative to Chrono global frame
     //   - Use conversion utility to get the appropriate quaternion orientation.
-    //   - Ensures NED axes map correctly to Chrono frame (usually ENU by default)
+    //   - Ensures NED axes map correctly to the Chrono Y-up world frame (x = North, y = Up, z = East)
     // ------------------------------------------------------------------------
     InertialFrameNED->SetRot(::_shared_::_transformations_::GetChronoOrientaitonFromNED());
 
@@ -455,16 +455,17 @@ void simuav<nop>::ConfigureUAVPropInitRot(size_t idx, chrono::ChQuaternion<> rot
 
 
 // =========================================================================================================
-// ConfigureUAVPropMass(mass)
+// ConfigureUAVPropMass(idx, mass)
 //
 // Purpose:
-//   Set the mass for all propellers in the UAV.
+//   Set the mass of one propeller.
 // 
 // Parameters:
-//   mass - Mass value to assign to each propeller (kg).
+//   idx  - 1-based propeller index (checked against the propeller count).
+//   mass - Mass value to assign to that propeller (kg).
 // 
 // Notes:
-//   - Sets mass uniformly for all propellers prior to simulation.
+//   - Call once per propeller prior to simulation.
 // =========================================================================================================
 template <int nop>
 void simuav<nop>::ConfigureUAVPropMass(size_t idx, double mass)
@@ -1030,7 +1031,8 @@ void simuav<nop>::InitiateUAVMotors()
         motors[idx].torque->SetMode(chrono::ChForce::ForceType::TORQUE);        // It is of the type torque
         motors[idx].torque->SetFrame(chrono::ChForce::ReferenceFrame::BODY);    // It is applied in the body frame
         // Compute the axis around which the backtorque is applied.
-        // CCW : -Z NED | CW : Z NED
+        // Reaction torque on the chassis opposes the prop spin (spin seen from above, NED z down):
+        // CW : -Z NED | CCW : +Z NED
         if (motors[idx].spin_dir == _motor_dir_::CW)
         {
             motors[idx].torque->SetRelDir(chrono::ChVector3d(0,0,-1));
@@ -1228,7 +1230,8 @@ void simuav<nop>::ConfigureUAVAeroSurfaces(std::vector<aerodynamicsurfacestruct>
             lift_force->SetFrame(chrono::ChForce::ReferenceFrame::BODY);
             drag_force->SetFrame(chrono::ChForce::ReferenceFrame::BODY);
 
-            // Set the direction of force in each body frame:
+            // Set the zero-angle-of-attack direction of each force in the body frame
+            // (the wing update rotates both with the local relative wind every step):
             // For example, for a tailsitter
             //   - Lift acts along -X (negative body X axis).
             //   - Drag acts along +Z (positive body Z axis).
@@ -1642,6 +1645,8 @@ void simuav<nop>::SetActuator(size_t idx, double thrust, double torque, double r
 template <int nop>
 void simuav<nop>::SetThrustSetPoint(size_t idx, double thrustSP)
 {
+    this->CheckUAVPropRequest(idx);   // validate the 1-based index before touching motors[idx - 1]
+
     // Check if the vectors are not empty
     if (motors[idx - 1].norm2newt.size() == 0) 
     { _message_::SIMULATOR_ERROR("[SIMUAV]: THRUST NORMAL VALUE TO NEWTON POLYNOMIAL NOT CONFIGURED"); }
@@ -1651,7 +1656,11 @@ void simuav<nop>::SetThrustSetPoint(size_t idx, double thrustSP)
     // If it passes the checks then >>
     // Cache the values
     auto thrust = ::_shared_::_compute_::evaluatePolynomial(motors[idx - 1].norm2newt, thrustSP);
-    auto torque = 0.15 * motors[idx - 1].ct * thrust;       // Cq = 0.15 * ct -> Cq is the backtorque constant
+    // Back-torque Q = k*T, with k = 0.15*ct acting as an empirical torque/thrust ratio [m] (no torque data).
+    // Physically k = Q/T = D*(C_Q/C_T); e.g. a 9in tri-blade (D = 0.2286 m, C_Q/C_T ~ 0.07-0.10) gives k ~ 0.016-0.023 m.
+    // QuadM: 0.15*0.113 = 0.017 m | X8: 0.15*0.200 = 0.030 m. Replace with a measured Q/T when available.
+    // TODO: Approximation fitted from test data for the lab's props; bigger props will set diameter/C_Q explicitly.
+    auto torque = 0.15 * motors[idx - 1].ct * thrust;
     
     // IRRLICHT SYSTEM IS FINNICKY. HENCE THE MODIFIER. - ONLY AFFECTS VISUALIZATON
     auto rps = motors[idx - 1].rps_scaler * (::_shared_::_compute_::evaluatePolynomial(motors[idx - 1].norm2rps, 
@@ -1946,6 +1955,26 @@ void simuav<nop>::SetUAVAeroSurfaceLiftDrag()
             // Apply the lift and drag forces to the body.
             surface.aero_surf_drag_forces[i]->SetMforce(surface.surf_aero_drag[i]);
             surface.aero_surf_lift_forces[i]->SetMforce(surface.surf_aero_lift[i]);
+
+            // ----------------------------------------------------------------------------------------
+            // STEP 3.12 – Point lift and drag along the local relative wind (wind axes)
+            //   - The configured lift/drag directions are the zero-angle-of-attack directions.
+            //   - Section plane = plane of those two directions (spanwise flow is ignored).
+            //   - Drag acts opposite to the in-plane velocity; lift is perpendicular to it, rotated
+            //     from the configured lift direction. At alpha = 0 this equals the configured directions.
+            //   - Directions are in the chassis body frame (the frame the forces are defined in).
+            // ----------------------------------------------------------------------------------------
+            const chrono::ChVector3d lift_dir_0 = surface.lift_force_relative_vector.GetNormalized();
+            const chrono::ChVector3d drag_dir_0 = surface.drag_force_relative_vector.GetNormalized();
+            const chrono::ChVector3d span_dir   = lift_dir_0.Cross(drag_dir_0).GetNormalized();
+            const chrono::ChVector3d vel_chassis = this->GetUAVChassis().body->GetRotMat().transpose() * vel_abs;
+            const chrono::ChVector3d vel_section = vel_chassis - span_dir * vel_chassis.Dot(span_dir);
+            if (vel_section.Length2() > 1e-12) {   // no airflow: keep the last directions (forces are zero anyway)
+                const chrono::ChVector3d drag_dir = -vel_section.GetNormalized();
+                const chrono::ChVector3d lift_dir = (lift_dir_0 - drag_dir * lift_dir_0.Dot(drag_dir)).GetNormalized();
+                surface.aero_surf_drag_forces[i]->SetRelDir(drag_dir);
+                surface.aero_surf_lift_forces[i]->SetRelDir(lift_dir);
+            }
         
         }
 

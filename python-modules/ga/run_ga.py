@@ -98,6 +98,8 @@ def _report_checks(checks: list[preflight.Check]) -> None:
 
 
 def main() -> int:
+    """Command-line entry: load the config, run pre-flight, then --list, --check or a full tuning
+    session. Returns the exit code."""
     parser = argparse.ArgumentParser(description="GA tuning of the active controller's gains.")
     parser.add_argument("--session", type=Path, help="session YAML merged over config/ga-config.yaml")
     parser.add_argument("--list", action="store_true", help="list the active controller's tunable gains and exit")

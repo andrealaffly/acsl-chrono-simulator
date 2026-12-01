@@ -9,7 +9,7 @@ string  platform            # Simulator's active platform key in sim-config.yaml
 string  controller          # Simulator's active controller key in sim-config.yaml (e.g. "mrac_geometric"). Must equal controller_of_choice
 float64 step_size           # Simulator step size [s]. Used directly as the controller's RK4 step (controller_.run(step_size))
 ---
-bool    accepted            # true -> the simulator may start calling Step
+bool    accepted            # true -> the simulator uploads the Trajectory, then starts calling Step
 uint16  protocol_version    # Flightstack's PROTOCOL_VERSION (for the error message on a mismatch)
 string  platform            # Flightstack's platform_of_choice
 string  controller          # Flightstack's controller_of_choice

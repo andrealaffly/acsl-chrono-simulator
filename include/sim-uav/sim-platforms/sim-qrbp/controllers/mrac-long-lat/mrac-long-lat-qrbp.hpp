@@ -31,7 +31,7 @@
  * 
  * Description: Header file for mrac longitudinal/lateral controller for the QRBP.
  * 
- * GitHub:    https://github.com/girimugundankumar/acsl-physics-sim.git
+ * GitHub:    https://github.com/andrealaffly/acsl-chrono-simulator.git
  **********************************************************************************************************************/
 
 #ifndef MRAC_LONG_LAT_QRBP_HPP_

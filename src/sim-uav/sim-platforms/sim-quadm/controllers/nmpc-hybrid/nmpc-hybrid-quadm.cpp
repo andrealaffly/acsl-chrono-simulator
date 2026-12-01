@@ -44,7 +44,7 @@
  *                  6. Inner MRAC on omega: tau = tau_baseline + tau_adaptive (Eqs. (73)-(80))
  *                  7. Mixer -> motor thrusts -> normalized commands, then integrate the reference models and gains
  *
- * GitHub:    https://github.com/girimugundankumar/acsl-physics-sim.git
+ * GitHub:    https://github.com/andrealaffly/acsl-chrono-simulator.git
  **********************************************************************************************************************/
 
 #include "nmpc-hybrid-quadm.hpp"

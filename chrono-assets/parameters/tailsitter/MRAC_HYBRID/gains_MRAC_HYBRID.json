@@ -99,7 +99,7 @@
   },
   "HYBRID": {
     "use_hybrid": true,
-    "alpha_hybrid_series_translational": 1.00001,
+    "alpha_hybrid_series_translational": 1.5,
     "tolerance_time_reset_series_hybrid_translational": 2.0
   },
   "ROTATIONAL": {
@@ -310,14 +310,14 @@
         [0, 0, -15.401631]
       ]
     },
-    "projection_x_max_K_hat_y_differentiator": 50,
-    "projection_epsilon_K_hat_y_differentiator": 5,
+    "projection_x_max_K_hat_y_differentiator": 50.0,
+    "projection_epsilon_K_hat_y_differentiator": 5.0,
     "projection_x_max_Theta_hat_differentiator": 0.5,
     "projection_epsilon_Theta_hat_differentiator": 0.01,
-    "projection_x_max_K_hat_g_y_differentiator": 50,
-    "projection_epsilon_K_hat_g_y_differentiator": 5,
-    "lambda_bar_differentiator": 1,
-    "theta_bar_differentiator": 1
+    "projection_x_max_K_hat_g_y_differentiator": 50.0,
+    "projection_epsilon_K_hat_g_y_differentiator": 5.0,
+    "lambda_bar_differentiator": 1.0,
+    "theta_bar_differentiator": 1.0
   },
   "FILTERS": {
     "use_filter": true,

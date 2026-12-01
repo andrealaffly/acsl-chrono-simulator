@@ -49,7 +49,7 @@
 %   The JSON file can be consumed by the simulator or flight stack to
 %   reconstruct the polynomial models for thrust and rotor speed.
 %
-% Github: https://github.com/girimugundankumar/acsl-physics-sim.git
+% GitHub: https://github.com/andrealaffly/acsl-chrono-simulator.git
 %%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
 
 function writeCalibrationJson(F, data)

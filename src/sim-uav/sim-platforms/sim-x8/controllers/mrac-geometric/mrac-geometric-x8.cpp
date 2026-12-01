@@ -32,7 +32,7 @@
  * Description: MRAC with geometric and angular velocities for the X8. Inherts the class controller_base for the
  *              basic functionality that is to be used for all control algorithms.
  * 
- * GitHub:    https://github.com/xavier1cas/acsl-chrono-simulator.git
+ * GitHub:    https://github.com/andrealaffly/acsl-chrono-simulator.git
  **********************************************************************************************************************/
 
 #include "mrac-geometric-x8.hpp"
@@ -623,6 +623,9 @@ void mrac_geometric::compute_rotational_control()
     cim.u(1) = cim.tau_rot(0);
     cim.u(2) = cim.tau_rot(1);
     cim.u(3) = cim.tau_rot(2);
+
+    // Pass [thrust; mx; my; mz] to the rigid-body debug path (debug.treat_as_rigid_body)
+    com_u = cim.u;
 }
 
 // Function to compute the normalized thrusts
@@ -739,15 +742,15 @@ void mrac_geometric::ConfigureHeaders()
         << "Error in vx [m/s], "
         << "Error in vy [m/s], "
         << "Error in vz [m/s], "
-        << "Integral Error in x [m], "
-        << "Integral Error in y [m], "
-        << "Integral Error in z [m], "
+        << "Integral Error in x [m s], "
+        << "Integral Error in y [m s], "
+        << "Integral Error in z [m s], "
         << "Reference Error in x [m], "
         << "Reference Error in y [m], "
         << "Reference Error in z [m], "
-        << "Integral Reference Error in x [m], "
-        << "Integral Reference Error in y [m], "
-        << "Integral Reference Error in z [m], "
+        << "Integral Reference Error in x [m s], "
+        << "Integral Reference Error in y [m s], "
+        << "Integral Reference Error in z [m s], "
         << "Reference Command in x [-], "
         << "Reference Command in y [-], "
         << "Reference Command in z [-], "
@@ -787,9 +790,9 @@ void mrac_geometric::ConfigureHeaders()
         << "Error in w_x [rad/s], "
         << "Error in w_y [rad/s], "
         << "Error in w_z [rad/s], "
-        << "Integral reference error in w_x [rad/s], "
-        << "Integral reference error in w_y [rad/s], "
-        << "Integral reference error in w_z [rad/s], "
+        << "Integral reference error in w_x [rad], "
+        << "Integral reference error in w_y [rad], "
+        << "Integral reference error in w_z [rad], "
         << "Tau x baseline [Nm], "
         << "Tau y baseline [Nm], "
         << "Tau z baseline [Nm], "

@@ -32,7 +32,7 @@
  * Description: Minimum jerk piecewise polynomial trajectory which works with the minjerkpoly module of matlab.
  *              Inherits the trajectorybase API.
  * 
- * GitHub:    https://github.com/girimugundankumar/acsl-physics-sim.git
+ * GitHub:    https://github.com/andrealaffly/acsl-chrono-simulator.git
  **********************************************************************************************************************/
 
 #include "piecewise-polynomial-trajectory.hpp"
@@ -272,10 +272,11 @@ void minjerkpoly::updateUserDefinedYaw(double t)
     // Update user_defined_yaw_previous_
     user_defined_yaw_previous_ = this->GetEulerAngle()(2);
 
-    // Update all the other states in the trajectory modules (orientation) states
+    // Placeholders for the channels this module does not provide (see header): keeps the trajectory API
+    // consistent with the vector-interpolation module. Rates and accelerations are zero quaternions.
     this->SetQuat(Eigen::Quaterniond::Identity());
-    this->SetQuatRate(Eigen::Quaterniond::Identity());
-    this->SetQuatAcc(Eigen::Quaterniond::Identity());
+    this->SetQuatRate(Eigen::Quaterniond(0.0, 0.0, 0.0, 0.0));
+    this->SetQuatAcc(Eigen::Quaterniond(0.0, 0.0, 0.0, 0.0));
     this->SetAngVel(Eigen::Vector3d::Zero());
     this->SetAngAcc(Eigen::Vector3d::Zero());
 }
@@ -345,6 +346,10 @@ void minjerkpoly::InitiateModule()
                                                                          vis_waypoints_z);
 
     this->visualshape = ::_shared_::_visualize_::createNurbsVisual(controlpts_line);
+
+    // The visual-path sweep above runs UpdateModule() over the whole trajectory and advances the held yaw;
+    // reset it so the flight starts from yaw = 0.
+    this->user_defined_yaw_previous_ = 0.0;
     
     
 }
@@ -400,7 +405,7 @@ void minjerkpoly::UpdateModule(const double t)
             )
         );
     }    
-    // If the current time has passed the landing end time, stay at the origin       
+    // If the current time has passed the landing end time, hold the landed position (X, Y, 0)
     else if (t >= this->landing_end_time)
     {
         this->SetPosition(this->user_defined_position_previous_);

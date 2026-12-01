@@ -65,6 +65,7 @@
 
 from __future__ import annotations
 
+import re
 import signal
 import subprocess
 import time
@@ -75,6 +76,9 @@ from typing import BinaryIO, Callable, Optional
 
 from . import reporting
 from .context import BUILD_DIR, EXECUTABLE, SimContext
+
+# The simulator's start-up line announcing the trajectory length (sim-bridge.cpp, EverRun).
+_TMAX_LINE = re.compile(r"TRAJECTORY TMAX \[s\]:\s*([-+0-9.eE]+)")
 
 # How often the batch loop checks on its runs.
 POLL_SECONDS = 0.2
@@ -101,6 +105,7 @@ class RunResult:
     gains_match: bool               # the run's copied gains == the payload
     duration: float                 # seconds from launch to finish
     console_log: Path               # the run's stdout/stderr
+    tmax: Optional[float] = None    # trajectory length the simulator announced [s], if it got that far
 
 
 @dataclass
@@ -128,6 +133,7 @@ class RunnerSettings:
 
     @classmethod
     def from_config(cls, config: dict) -> "RunnerSettings":
+        """Read the runner settings from ga-config.yaml, clamped to sane minimums."""
         runner = config.get("runner") or {}
         return cls(
             concurrent_runs=max(1, int(runner.get("concurrent_runs", 1))),
@@ -155,6 +161,7 @@ def _stop(process: subprocess.Popen) -> None:
 
 
 class SimRunner:
+    """Launches simulator runs for candidate gains, a few at a time, and collects each run's result."""
     def __init__(self, ctx: SimContext, settings: RunnerSettings, console_dir: Path, write_gains: Callable[[bytes], None]) -> None:
         """
         console_dir  where each run's console output goes (<key>.log)
@@ -208,11 +215,21 @@ class SimRunner:
             raise _LaunchFailed(f"did not load its gains within {self.settings.start_timeout_seconds:g} s")
         return False
 
+    @staticmethod
+    def _read_tmax(console_log: Path) -> Optional[float]:
+        """The trajectory length the simulator printed at start-up (the
+        "TRAJECTORY TMAX [s]:" line), or None if the run never printed it."""
+        try:
+            match = _TMAX_LINE.search(console_log.read_text(errors="replace"))
+        except OSError:
+            return None
+        return float(match.group(1)) if match else None
+
     def _finish(self, run: _Run, error: Optional[str] = None) -> RunResult:
         """Stop a run (if still going), close its console file, and report it."""
-        del self._active[run.request.key]
         _stop(run.process)
         run.log_file.close()
+        del self._active[run.request.key]   # only once stopped, so an interrupt mid-stop still leaves it for terminate_all()
         copied = self._copied_gains(run.run_dir) if error is None and run.run_dir is not None else None
         return RunResult(
             key=run.request.key,
@@ -223,6 +240,7 @@ class SimRunner:
             gains_match=copied is not None and copied.read_bytes() == run.request.payload,
             duration=time.monotonic() - run.started_at,
             console_log=run.console_log,
+            tmax=self._read_tmax(run.console_log),
         )
 
     def run_batch(self, requests: list[RunRequest], on_result: Optional[Callable[[RunResult], None]] = None) -> dict[str, RunResult]:
@@ -238,6 +256,7 @@ class SimRunner:
         starting: Optional[_Run] = None
 
         def done(result: RunResult) -> None:
+            """Store a finished run's result and pass it on to on_result."""
             results[result.key] = result
             if on_result is not None:
                 on_result(result)
@@ -286,11 +305,12 @@ class SimRunner:
 def deactivate_wrapper_session_marker(ctx: SimContext) -> None:
     """Mark the wrapper session as finished.
 
-    In wrapper mode the simulator groups runs into one dated folder for as
-    long as sim-log/<platform>/wrapper/.session.bak says "active". The
+    In wrapper mode the simulator groups runs into one batch_NNN folder for
+    as long as sim-log/<platform>/wrapper/.session.bak says "active" and
+    holds the PID of the process that launched the run (here, the GA). The
     simulator itself can't know when a whole session is over, so whoever
     drives the runs (scripts/wrapper.py, or here, the GA) writes "inactive"
-    when done. Then the next session starts a fresh folder.
+    when done. Then the next session starts a fresh batch_NNN folder.
     """
     marker = ctx.wrapper_log_dir / ".session.bak"
     if not marker.parent.is_dir():
