@@ -1656,7 +1656,11 @@ void simuav<nop>::SetThrustSetPoint(size_t idx, double thrustSP)
     // If it passes the checks then >>
     // Cache the values
     auto thrust = ::_shared_::_compute_::evaluatePolynomial(motors[idx - 1].norm2newt, thrustSP);
-    auto torque = 0.15 * motors[idx - 1].ct * thrust;       // Cq = 0.15 * ct -> Cq is the backtorque constant
+    // Back-torque Q = k*T, with k = 0.15*ct acting as an empirical torque/thrust ratio [m] (no torque data).
+    // Physically k = Q/T = D*(C_Q/C_T); e.g. a 9in tri-blade (D = 0.2286 m, C_Q/C_T ~ 0.07-0.10) gives k ~ 0.016-0.023 m.
+    // QuadM: 0.15*0.113 = 0.017 m | X8: 0.15*0.200 = 0.030 m. Replace with a measured Q/T when available.
+    // TODO: Approximation fitted from test data for the lab's props; bigger props will set diameter/C_Q explicitly.
+    auto torque = 0.15 * motors[idx - 1].ct * thrust;
     
     // IRRLICHT SYSTEM IS FINNICKY. HENCE THE MODIFIER. - ONLY AFFECTS VISUALIZATON
     auto rps = motors[idx - 1].rps_scaler * (::_shared_::_compute_::evaluatePolynomial(motors[idx - 1].norm2rps, 

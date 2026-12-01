@@ -157,14 +157,16 @@ namespace _adaptive_laws_hybrid_
     Compute the next index s in the convergent series.
     weighted_e_squared = eᵀ(t_j) P e(t_j)
   */
+  // Largest series index; also caps findSseries() before the int cast.
+  constexpr int S_MAX_THRESHOLD = 1000000000;
+
   inline int findSseries(int s_previous, double weighted_e_squared, double alpha)
   {
-    // Compute ceil(weighted_e_squared^(-1/alpha))
-    double exponent = -1.0 / alpha;
-    int candidate = static_cast<int>(
-      std::ceil(std::pow(weighted_e_squared, exponent))
-    );
-    int s = std::max(candidate, s_previous + 1);
+    // ceil(e'Pe^(-1/alpha)), capped before the int cast: a tiny e'Pe right after a
+    // reset would overflow int (UB), pick a small s, and make the jump sqrt() NaN.
+    const double candidate = std::min(std::ceil(std::pow(weighted_e_squared, -1.0 / alpha)),
+                                      static_cast<double>(S_MAX_THRESHOLD));
+    int s = std::max(static_cast<int>(candidate), s_previous + 1);
     return s;
   }
 
@@ -213,7 +215,6 @@ namespace _adaptive_laws_hybrid_
     double tolerance_time_reset_series
   )
   {
-    constexpr int S_MAX_THRESHOLD = 1000000000;
     const double time_since_last_trajectory_reset = time_now - time_of_last_trajectory_reset;
 
     if (s_hybrid > S_MAX_THRESHOLD || (s_hybrid > 0 && time_since_last_trajectory_reset > tolerance_time_reset_series))
@@ -266,7 +267,8 @@ namespace _adaptive_laws_hybrid_
 
       // Update reference trajectory (jump)
       const double series_element = evaluateSeriesElement(static_cast<double>(s_hybrid), alpha_hybrid_series);
-      const double delta_series = ePe - series_element;
+      // Clamp at 0: when s is capped, 1/s^alpha can exceed e'Pe; the jump then lands exactly on the state.
+      const double delta_series = std::max(0.0, ePe - series_element);
       // const double jump_factor = 1.0 - std::sqrt(delta_series / ePe);
       const double jump_factor = 1.0 - std::sqrt(delta_series / ePe);
       const VectorType jump_reference_trajectory = jump_factor * e;

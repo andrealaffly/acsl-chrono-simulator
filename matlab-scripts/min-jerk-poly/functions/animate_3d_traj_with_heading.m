@@ -38,7 +38,7 @@
 % Description: This function plots generated trajectory and waypoints with 
 %              heading data.
 %
-% GitHub: https://github.com/girimugundankumar/qrbp-unwinding-constraints.git   
+% GitHub: https://github.com/andrealaffly/acsl-chrono-simulator.git   
 %%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
 
 function [] = animate_3d_traj_with_heading(t,x,y,z,yaw,yd,ydd,waypoints)
@@ -280,6 +280,11 @@ function [] = animate_3d_traj_with_heading(t,x,y,z,yaw,yd,ydd,waypoints)
 
     function pauseAnimation()
         isPaused = get(btnPause, 'Value');
+        % Resume from where we paused: re-base the clock (same as speed changes)
+        if ~isPaused && isRunning && ~isempty(animationStartTime)
+            trajectoryStartTime = currentTrajectoryTime;
+            animationStartTime = tic;
+        end
     end
 
     function stopAnimation()

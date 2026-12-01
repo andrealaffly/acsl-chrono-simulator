@@ -41,7 +41,7 @@
 %              (Please note that this script does not work with any other
 %               trajectory module in the simulator)
 %
-% Github: https://github.com/girimugundankumar/acsl-physics-sim.git
+% GitHub: https://github.com/andrealaffly/acsl-chrono-simulator.git
 %%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
 
 %% NOTE -------------------------------------------------------------------

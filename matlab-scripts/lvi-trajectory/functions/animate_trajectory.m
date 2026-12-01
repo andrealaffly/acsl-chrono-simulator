@@ -39,7 +39,7 @@
 % Description: Function reads in the traj vector and animates the generated
 %              trajectory.
 %
-% Github: https://github.com/girimugundankumar/acsl-physics-sim.git
+% GitHub: https://github.com/andrealaffly/acsl-chrono-simulator.git
 %%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
 
 function [] = animate_trajectory(traj)

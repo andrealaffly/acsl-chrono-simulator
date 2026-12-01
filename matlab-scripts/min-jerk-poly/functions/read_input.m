@@ -37,7 +37,7 @@
 %                                                                             
 % Description: Function reads in the input datafile at input/datafile.yaml
 %
-% GitHub: https://github.com/girimugundankumar/qrbp-unwinding-constraints.git   
+% GitHub: https://github.com/andrealaffly/acsl-chrono-simulator.git   
 %%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
 
 function traj = read_input(yaml_filepath)

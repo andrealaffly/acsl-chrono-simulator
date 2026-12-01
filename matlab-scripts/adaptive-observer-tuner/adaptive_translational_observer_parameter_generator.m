@@ -40,7 +40,7 @@
 % Description: Main function to compute the params for the adaptive 
 %              observer for the simulator and flight.
 % 
-% Github: https://github.com/girimugundankumar/acsl-physics-sim.git
+% GitHub: https://github.com/andrealaffly/acsl-chrono-simulator.git
 %
 % Note: AI was used to generate code for 'JSON Export Script' - Giri.
 %%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
@@ -186,7 +186,7 @@ param.K_gye = pinv(param.B * param.Lambda) * (param.A_tran_y - param.A_ref_y) * 
 
 %% -----------------------------------------------------------------------
 % Start finding the other parameters
-disp('=== Starting 2-level tuning: (eps,L) with LMI; (Gamma) with GA ===');
+disp('=== Starting tuning: (eps,L) with LMI ===');
 
 % Find the n and m of the system
 param.n = size(param.A_tran_y,1);
@@ -226,7 +226,9 @@ cvx_begin sdp quiet
     % Eqn (14a)
     -( param.A_tran_y'*P + P*param.A_tran_y - param.C'*Y' - Y*param.C + eps0*P + Z ) >= 0;
 
-    % Schur complement:  [ P  Y; Y'  ub_sq_norm_L*I ] >= 0  ⇒  ||L||_2 ≤ γ = sqrt(ub_sq_norm_L)
+    % Schur complement:  [ P  Y; Y'  ub_sq_norm_L*I ] >= 0  ⇒  L'*P*L <= γ^2*I, γ = sqrt(ub_sq_norm_L)
+    % This gives ||L||_2 ≤ γ only if P >= I (in general ||L||_2 ≤ γ/sqrt(λ_min(P))), so the gap
+    % below is a heuristic for ranking eps, not a stability certificate
     % Use this to bound L
     [ P, Y; Y', ub_sq_norm_L*eye(param.m) ] >= 0;
 
@@ -268,7 +270,7 @@ if ~have_best
     error('No feasible (eps,L) found.');
 end
 
-L = BEST.L;   % final observer gain for GA
+L = BEST.L;   % final observer gain
 param.L = L;  % Assign it to the params
 fprintf('Selected eps=%.6g with ||L||=%.4g (gap=%.4g)\n', BEST.eps, norm(L,2), best_gap);
 

@@ -99,7 +99,7 @@
   },
   "HYBRID": {
     "use_hybrid": true,
-    "alpha_hybrid_series_translational": 1.00001,
+    "alpha_hybrid_series_translational": 1.5,
     "tolerance_time_reset_series_hybrid_translational": 2.0
   },
   "ROTATIONAL": {

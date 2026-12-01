@@ -38,7 +38,7 @@
 %                                                                             
 % Description: write a matrix row as [a, b, c].
 % 
-% Github: https://github.com/girimugundankumar/acsl-physics-sim.git
+% GitHub: https://github.com/andrealaffly/acsl-chrono-simulator.git
 %%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
 
 % Helper: write a matrix row as [a, b, c].

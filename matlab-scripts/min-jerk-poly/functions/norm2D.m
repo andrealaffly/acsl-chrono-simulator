@@ -38,7 +38,7 @@
 % Description: Computes the 2D norm from polynomial coefficients of the 
 %              components of the vector.
 %
-% GitHub: https://github.com/girimugundankumar/qrbp-unwinding-constraints.git   
+% GitHub: https://github.com/andrealaffly/acsl-chrono-simulator.git   
 %%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
 
 function norm_value = norm2D(poly_coef_x,poly_coef_y,t)
