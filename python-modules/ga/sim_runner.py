@@ -227,9 +227,9 @@ class SimRunner:
 
     def _finish(self, run: _Run, error: Optional[str] = None) -> RunResult:
         """Stop a run (if still going), close its console file, and report it."""
-        del self._active[run.request.key]
         _stop(run.process)
         run.log_file.close()
+        del self._active[run.request.key]   # only once stopped, so an interrupt mid-stop still leaves it for terminate_all()
         copied = self._copied_gains(run.run_dir) if error is None and run.run_dir is not None else None
         return RunResult(
             key=run.request.key,

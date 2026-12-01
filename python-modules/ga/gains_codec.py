@@ -120,7 +120,10 @@ class Entry:
     @property
     def summary(self) -> str:
         """Short shape description for the GUI, e.g. '3x3 matrix' or 'scalar'."""
-        return f"{self.shape[0]}x{self.shape[1]} matrix" if self.kind == "matrix" else "scalar"
+        if self.kind != "matrix":
+            return "scalar"
+        # A malformed matrix (e.g. ragged rows) has an empty shape; label it instead of crashing the listing
+        return f"{self.shape[0]}x{self.shape[1]} matrix" if len(self.shape) == 2 else "matrix (invalid shape)"
 
 
 def _matrix_modes(entry: dict) -> tuple[list[str], tuple[int, ...]]:
