@@ -1,0 +1,7 @@
+{
+  "src/sim-bridge/sim-bridge.cpp": "4879c80f852d32889e6f93b79c237748445762ff54b5fdee738210b57ecbc113",
+  "src/sim-uav/sim-platforms/sim-quadm/sim-quadm.cpp": "f8367716576578c404d391fdea88ad2c50ab54421a499fa46ae55888aeb93e7d",
+  "src/sim-uav/sim-uav.tpp": "15e320cf72e42ed3d7388079fad38727c88bc1417f6e9942c4be2596a6c2d3d4",
+  "src/sim-uav/sim-platforms/sim-quadm/controllers/backstepping-geometric/backstepping-geometric-quadm.cpp": "85ab7cead0f17ef7631c79d2c35a0b699d78efe2c5be40b59e138c130740bec7",
+  "chrono-assets/trajectories/minjerkpoly/aggressive_figure_eight1p0.json": "28a37d5db562d80a2539eb23ebd359267286d58f399be6980effacb7ab394b8a"
+}

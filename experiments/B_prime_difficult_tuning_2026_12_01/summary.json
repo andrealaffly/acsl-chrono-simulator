@@ -1,0 +1,174 @@
+{
+  "selection_reason": "User requested stopping the search and keeping the best completed candidate.",
+  "finished_trials": 35,
+  "accepted_trials": 30,
+  "baseline": {
+    "label": "current",
+    "trial": "trials/0001_current",
+    "score": 1.1448545868485989,
+    "failure": null,
+    "exit_code": 0,
+    "metrics": {
+      "complete": true,
+      "all_finite": true,
+      "samples": 48601,
+      "last_logged_time_s": 48.601,
+      "first_nonfinite_time_s": null,
+      "last_finite_time_s": 48.601,
+      "min_barrier_h": 0.247702,
+      "max_s_rad_s": 3.83498134450211,
+      "full": {
+        "samples": 48601,
+        "position_rmse_m": 0.02712210349527495,
+        "axis_rmse_m": [
+          0.012058843814917218,
+          0.01410740217355126,
+          0.01977811891382865
+        ],
+        "position_peak_m": 0.07647987713117746,
+        "yaw_rmse_deg": 3.2835184628890626,
+        "yaw_peak_deg": 44.48742259449179,
+        "saturation_fraction": 0.01150182095018621
+      },
+      "disturbance": {
+        "samples": 16000,
+        "position_rmse_m": 0.04612699975314661,
+        "axis_rmse_m": [
+          0.020474570102332813,
+          0.024186261523457264,
+          0.03351890270981999
+        ],
+        "position_peak_m": 0.07647987713117746,
+        "yaw_rmse_deg": 3.860186287286215,
+        "yaw_peak_deg": 12.340364991527679,
+        "saturation_fraction": 0.0235625
+      },
+      "recovery": {
+        "samples": 11800,
+        "position_rmse_m": 0.009007405634858166,
+        "axis_rmse_m": [
+          0.005392122089726026,
+          0.004897116961074959,
+          0.005298737690234896
+        ],
+        "position_peak_m": 0.030039084250698952,
+        "yaw_rmse_deg": 1.0319115431710786,
+        "yaw_peak_deg": 5.01796436975575,
+        "saturation_fraction": 0.0
+      },
+      "landing": {
+        "samples": 6002,
+        "position_rmse_m": 0.004343993570417802,
+        "axis_rmse_m": [
+          0.000702020815072437,
+          0.0002968915558098664,
+          0.004276599387261454
+        ],
+        "position_peak_m": 0.004851139405457482,
+        "yaw_rmse_deg": 0.0001987788109264891,
+        "yaw_peak_deg": 0.0003323155211663501,
+        "saturation_fraction": 0.0
+      },
+      "yaw_peak_after_4s_deg": 12.340364991527679,
+      "acceptable": true
+    },
+    "full_logging": false,
+    "timestep_s": 0.001,
+    "wall_seconds": 35.04746984400026
+  },
+  "selected": {
+    "label": "s0_p8_plus",
+    "trial": "trials/0021_s0_p8_plus",
+    "score": 0.913461127812366,
+    "failure": null,
+    "exit_code": 0,
+    "metrics": {
+      "complete": true,
+      "all_finite": true,
+      "samples": 48601,
+      "last_logged_time_s": 48.601,
+      "first_nonfinite_time_s": null,
+      "last_finite_time_s": 48.601,
+      "min_barrier_h": 0.247702,
+      "max_s_rad_s": 3.834980897183831,
+      "full": {
+        "samples": 48601,
+        "position_rmse_m": 0.01978848771639047,
+        "axis_rmse_m": [
+          0.0057484286816235,
+          0.0041721443691100585,
+          0.018469786819487893
+        ],
+        "position_peak_m": 0.05800320111347299,
+        "yaw_rmse_deg": 3.097480347669231,
+        "yaw_peak_deg": 44.48742259449179,
+        "saturation_fraction": 0.010863973992304685
+      },
+      "disturbance": {
+        "samples": 16000,
+        "position_rmse_m": 0.031258289503879946,
+        "axis_rmse_m": [
+          0.009704872544268611,
+          0.0071507220734297865,
+          0.028840306611345807
+        ],
+        "position_peak_m": 0.05800320111347299,
+        "yaw_rmse_deg": 3.415337200788709,
+        "yaw_peak_deg": 8.068391671032263,
+        "saturation_fraction": 0.0233125
+      },
+      "recovery": {
+        "samples": 11800,
+        "position_rmse_m": 0.013955478805123843,
+        "axis_rmse_m": [
+          0.0027463678528174395,
+          0.0013725184559534157,
+          0.013613561083909757
+        ],
+        "position_peak_m": 0.0225702442166672,
+        "yaw_rmse_deg": 0.651251594978474,
+        "yaw_peak_deg": 2.3038632942210446,
+        "saturation_fraction": 0.0
+      },
+      "landing": {
+        "samples": 6002,
+        "position_rmse_m": 0.009446295161372322,
+        "axis_rmse_m": [
+          0.0007145295119172063,
+          0.0003002790513428689,
+          0.009414444877086
+        ],
+        "position_peak_m": 0.010671275582359837,
+        "yaw_rmse_deg": 0.0005167846258866731,
+        "yaw_peak_deg": 0.007763578124013721,
+        "saturation_fraction": 0.0
+      },
+      "yaw_peak_after_4s_deg": 8.068391671032263,
+      "acceptable": true
+    },
+    "full_logging": false,
+    "timestep_s": 0.001,
+    "wall_seconds": 35.92889030100014
+  },
+  "validation_status": "Completed full 48.601-second trajectory with compact logging; no separate full-schema rerun performed.",
+  "final_logged_state": {
+    "Controller Time [s]": 48.601,
+    "Position x [m]": -0.000809081,
+    "Position y [m]": 0.000284276,
+    "Position z [m]": -0.00870493,
+    "User Position z [m]": 9.9476e-14
+  },
+  "selected_gains_sha256": "b88790c53df4791c529d3f664d16316f952cd9f2f6b17978258e865582423f6a",
+  "applied_gain_file": "chrono-assets/parameters/quadm/BACKSTEPPING_GEOMETRIC/gains_BACKSTEPPING_GEOMETRIC.json",
+  "applied_config_file": "config/sim-config.yaml",
+  "fault": {
+    "motor": 1,
+    "normalized_command_low": 0.3,
+    "normalized_command_high": 0.8,
+    "frequency_hz": 7,
+    "start_s": 14.8,
+    "end_s": 30.8
+  },
+  "timestep_s": 0.001,
+  "payload_two_ball_box": false
+}

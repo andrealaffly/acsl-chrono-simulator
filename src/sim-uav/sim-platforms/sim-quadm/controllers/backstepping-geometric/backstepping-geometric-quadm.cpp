@@ -39,6 +39,8 @@
 
 #include <algorithm>
 #include <cmath>
+#include <cstdlib>
+#include <stdexcept>
 
 namespace _acsl_
 {
@@ -183,10 +185,26 @@ void backstepping_geometric::read_params(const std::string& jsonFile)
         j["BACKSTEPPING"]["Gamma_adap"], 9, 9);
     cip.use_constraint = j["BACKSTEPPING"]["use_constraint"];
     cip.use_projection = j["BACKSTEPPING"]["use_projection"];
+    cip.robust_mu = j["BACKSTEPPING"]["robust_mu"];
     cip.s_max = j["BACKSTEPPING"]["s_max"];
     cip.M_constraint = ::_shared_::_deserialize_::jsonToScaledMatrixXd(
         j["BACKSTEPPING"]["M_constraint"], 3, 3);
-    cip.h_min = j["BACKSTEPPING"]["h_min"];
+    if (cip.robust_mu < 0.0) {
+        throw std::invalid_argument("BACKSTEPPING.robust_mu must be nonnegative.");
+    }
+    if (cip.projection_x_max_Theta_rotational < 0.0
+        || cip.projection_epsilon_Theta_rotational <= 0.0) {
+        throw std::invalid_argument(
+            "The rotational robust projection requires x_max >= 0 and epsilon > 0.");
+    }
+    if (cip.use_constraint) {
+        if (cip.s_max <= 0.0
+            || !cip.M_constraint.isDiagonal()
+            || (cip.M_constraint.diagonal().array() <= 0.0).any()) {
+            throw std::invalid_argument(
+                "The backstepping constraint requires s_max > 0 and diagonal M > 0.");
+        }
+    }
 
 }
 
@@ -200,6 +218,7 @@ void backstepping_geometric::init(){
     dy.fill(0.0);
 
     // Setup the logging
+    compact_logging = std::getenv("ACSL_COMPACT_LOG") != nullptr;
     InitiateLogging();
     ConfigureHeaders();
 
@@ -596,7 +615,12 @@ void backstepping_geometric::compute_rotational_control()
     if (cip.use_constraint) {
         cim.constraint_alpha = (cim.s_backstepping.transpose() * cip.M_constraint * cim.s_backstepping);
         cim.barrier_h = cip.s_max * cip.s_max - cim.constraint_alpha;
-        cim.barrier_h_safe = std::max(cim.barrier_h, cip.h_min);
+        if (cim.barrier_h <= 0.0) {
+            throw std::domain_error(
+                "Adaptive backstepping constraint violated: h(s^T M s) must remain positive.");
+        }
+        // Equations (14)--(16): use h exactly on the interior of the constraint set.
+        cim.barrier_h_safe = cim.barrier_h;
         cim.V_s = cim.s_backstepping.squaredNorm() / (2.0 * cim.barrier_h_safe);
         cim.adaptive_scale = 1.0 / cim.barrier_h_safe;
         cim.adaptive_metric = Eigen::Matrix3d::Identity() + cim.V_s * cip.M_constraint;
@@ -642,9 +666,11 @@ void backstepping_geometric::compute_rotational_control()
 
     if (cip.use_projection) {
         const auto projection_output =
-            ::_shared_::_projection_operator_::_ball_::projectionMatrix(
+            ::_shared_::_projection_operator_::_robust_backstepping_::projectionMatrixColumnsBall(
                 csm.Theta_hat_rot,
                 cim.Theta_hat_rot_dot,
+                cim.log_Q_vee,
+                cip.robust_mu,
                 cip.projection_x_max_Theta_rotational,
                 cip.projection_epsilon_Theta_rotational);
 
@@ -679,11 +705,8 @@ void backstepping_geometric::compute_normalized_thrusts()
     control_input(2) = ::_shared_::_compute_::evaluatePolynomial(thrust_polynomial_coeff_quadm, cim.Sat_Thrust(2));
     control_input(3) = ::_shared_::_compute_::evaluatePolynomial(thrust_polynomial_coeff_quadm, cim.Sat_Thrust(3));
 
-    std::cout << "T1: " << control_input(0) 
-              << "| T2: " << control_input(1)
-              << "| T3: " << control_input(2)
-              << "| T4: " << control_input(3) 
-              << std::endl;
+    // Per-step thrust output is available in the controller log. Avoid
+    // printing at 200 Hz during headless experiment batches.
 }
 
 // Function that is called in sim-bridge.cpp
@@ -737,6 +760,26 @@ void backstepping_geometric::ConfigureHeaders()
     // Create the oss object
     std::ostringstream oss;
 
+    if (compact_logging) {
+        oss << ", Controller Time [s], Position x [m], Position y [m], Position z [m], "
+            << "User Position x [m], User Position y [m], User Position z [m], "
+            << "Actual yaw [rad], User yaw [rad], "
+            << "Backstepping s_x [rad/s], Backstepping s_y [rad/s], Backstepping s_z [rad/s], "
+            << "Barrier h [-], Raw Thrust Motor 1 [N], Raw Thrust Motor 2 [N], "
+            << "Raw Thrust Motor 3 [N], Raw Thrust Motor 4 [N], Thrust Motor 1 [N], "
+            << "Thrust Motor 2 [N], Thrust Motor 3 [N], Thrust Motor 4 [N], ";
+
+        try {
+            BOOST_LOG_SCOPED_THREAD_TAG("Tag", "ControllerTag");
+            BOOST_LOG(m_logger.GetControlLogger()) << oss.str();
+            _message_::SIMULATOR_INFO("[SIMCTL]: WROTE COMPACT BACKSTEPPING GEOMETRIC LOG HEADER DATA");
+        }
+        catch (const std::exception& e) {
+            _message_::SIMULATOR_ERROR("[SIMCTL]: FAILED TO WRITE COMPACT BACKSTEPPING GEOMETRIC LOG HEADER DATA", e.what());
+        }
+        return;
+    }
+
     oss << ", "
         << "Controller Time [s], "
         << "Algorithm Execution Time [us], "
@@ -767,6 +810,8 @@ void backstepping_geometric::ConfigureHeaders()
 		<< "Error in x [m], "
         << "Error in y [m], "
         << "Error in z [m], "
+		<< "Actual yaw [rad], "
+		<< "User yaw [rad], "
         << "Error in vx [m/s], "
         << "Error in vy [m/s], "
         << "Error in vz [m/s], "
@@ -815,6 +860,7 @@ void backstepping_geometric::ConfigureHeaders()
         << "Xi_e x [-], "
         << "Xi_e y [-], "
         << "Xi_e z [-], "
+        << "Attitude error norm [rad], "
         << "Error in w_x [rad/s], "
         << "Error in w_y [rad/s], "
         << "Error in w_z [rad/s], "
@@ -828,9 +874,9 @@ void backstepping_geometric::ConfigureHeaders()
         << "Tau y adaptive [Nm], "
         << "Tau z adaptive [Nm], "
         << "Control input 1 [N], "
-        << "Control input 2 [N], "
-        << "Control input 3 [N], "
-        << "Control input 4 [N], "
+        << "Control input 2 [Nm], "
+        << "Control input 3 [Nm], "
+        << "Control input 4 [Nm], "
         << "Raw Thrust Motor 1 [N], "
         << "Raw Thrust Motor 2 [N], "
         << "Raw Thrust Motor 3 [N], "
@@ -851,6 +897,13 @@ void backstepping_geometric::ConfigureHeaders()
         << "proj_op_activated_K_hat_x_rotational [-], "
         << "proj_op_activated_K_hat_r_rotational [-], "
         << "proj_op_activated_Theta_hat_rotational [-], "
+		<< "Backstepping s_x [rad/s], "
+		<< "Backstepping s_y [rad/s], "
+		<< "Backstepping s_z [rad/s], "
+		<< "Constraint alpha [-], "
+		<< "Constraint limit s_max^2 [-], "
+		<< "Barrier h [-], "
+		<< "Adaptive scale [-], "
         ;
 
         // Use the helper function to create the header for the matrix data
@@ -862,7 +915,15 @@ void backstepping_geometric::ConfigureHeaders()
         ::_shared_::_serialize_::generateMatrixHeaders(oss, "Theta_hat_translational", csm.Theta_hat_tran, "[-]");
         ::_shared_::_serialize_::generateMatrixHeaders(oss, "K_hat_x_rotational", csm.K_hat_x_rot, "[-]");
         ::_shared_::_serialize_::generateMatrixHeaders(oss, "K_hat_r_rotational", csm.K_hat_r_rot, "[-]");
-        ::_shared_::_serialize_::generateMatrixHeaders(oss, "Theta_hat_rotational", csm.Theta_hat_rot, "[-]");    
+        // Theta_aug_hat = [Theta_hat; (Lambda^-1 A)_hat; Lambda^-1_hat].
+        // Give each 3x3 block its mathematical name so downstream processing
+        // does not need to rely on undocumented row offsets in a 9x3 matrix.
+        ::_shared_::_serialize_::generateMatrixHeaders(
+            oss, "Theta_aug_Theta", csm.Theta_hat_rot.block<3, 3>(0, 0).eval(), "[-]");
+        ::_shared_::_serialize_::generateMatrixHeaders(
+            oss, "Theta_aug_Lambda_inv_A", csm.Theta_hat_rot.block<3, 3>(3, 0).eval(), "[-]");
+        ::_shared_::_serialize_::generateMatrixHeaders(
+            oss, "Theta_aug_Lambda_inv", csm.Theta_hat_rot.block<3, 3>(6, 0).eval(), "[-]");
 
 
     try {
@@ -882,6 +943,26 @@ void backstepping_geometric::LogData()
 {
     // Log the data
     std::ostringstream oss;
+
+    if (compact_logging) {
+        oss << ", " << cim.t << ", "
+            << cim.x_tran(0) << ", " << cim.x_tran(1) << ", " << cim.x_tran(2) << ", "
+            << cim.r_user(0) << ", " << cim.r_user(1) << ", " << cim.r_user(2) << ", "
+            << std::atan2(cim.Rji(1, 0), cim.Rji(0, 0)) << ", " << cim.psi_user << ", "
+            << cim.s_backstepping(0) << ", " << cim.s_backstepping(1) << ", "
+            << cim.s_backstepping(2) << ", " << cim.barrier_h << ", "
+            << cim.Thrust(0) << ", " << cim.Thrust(1) << ", " << cim.Thrust(2) << ", "
+            << cim.Thrust(3) << ", " << cim.Sat_Thrust(0) << ", " << cim.Sat_Thrust(1) << ", "
+            << cim.Sat_Thrust(2) << ", " << cim.Sat_Thrust(3) << ", ";
+        try {
+            BOOST_LOG_SCOPED_THREAD_TAG("Tag", "ControllerTag");
+            BOOST_LOG(m_logger.GetControlLogger()) << oss.str();
+        }
+        catch (const std::exception& e) {
+            _message_::SIMULATOR_ERROR("[SIMCTL]: FAILED TO WRITE COMPACT BACKSTEPPING GEOMETRIC LOG DATA", e.what());
+        }
+        return;
+    }
 
     oss << ", "
         << cim.t << ", "
@@ -913,6 +994,8 @@ void backstepping_geometric::LogData()
         << cim.e_tran(0) << ", "
         << cim.e_tran(1) << ", "
         << cim.e_tran(2) << ", "
+		<< std::atan2(cim.Rji(1, 0), cim.Rji(0, 0)) << ", "
+		<< cim.psi_user << ", "
         << cim.e_tran(3) << ", "
         << cim.e_tran(4) << ", "
         << cim.e_tran(5) << ", "
@@ -961,6 +1044,7 @@ void backstepping_geometric::LogData()
         << cim.Xi_e(0) << ", "
         << cim.Xi_e(1) << ", "
         << cim.Xi_e(2) << ", "
+        << cim.log_Q_vee.norm() << ", "
         << cim.omega_e(0) << ", "
         << cim.omega_e(1) << ", "
         << cim.omega_e(2) << ", "
@@ -997,6 +1081,13 @@ void backstepping_geometric::LogData()
         << cim.proj_op_activated_K_hat_x_rotational << ", "
         << cim.proj_op_activated_K_hat_r_rotational << ", "
         << cim.proj_op_activated_Theta_hat_rotational << ", "
+		<< cim.s_backstepping(0) << ", "
+		<< cim.s_backstepping(1) << ", "
+		<< cim.s_backstepping(2) << ", "
+		<< cim.constraint_alpha << ", "
+		<< cip.s_max * cip.s_max << ", "
+		<< cim.barrier_h << ", "
+		<< cim.adaptive_scale << ", "
         ;
 
         // User helper functions to output the matrix data
@@ -1008,7 +1099,9 @@ void backstepping_geometric::LogData()
         ::_shared_::_serialize_::appendEigenData(oss, csm.Theta_hat_tran);
         ::_shared_::_serialize_::appendEigenData(oss, csm.K_hat_x_rot);
         ::_shared_::_serialize_::appendEigenData(oss, csm.K_hat_r_rot);
-        ::_shared_::_serialize_::appendEigenData(oss, csm.Theta_hat_rot);
+        ::_shared_::_serialize_::appendEigenData(oss, csm.Theta_hat_rot.block<3, 3>(0, 0).eval());
+        ::_shared_::_serialize_::appendEigenData(oss, csm.Theta_hat_rot.block<3, 3>(3, 0).eval());
+        ::_shared_::_serialize_::appendEigenData(oss, csm.Theta_hat_rot.block<3, 3>(6, 0).eval());
 
 
     try {

@@ -105,9 +105,9 @@ struct controller_internal_parameters {
     Eigen::Matrix<double, 3, 3> M_constraint;         // Constraint metric for s
     double kappa_backstepping;                        // Backstepping virtual-control gain
     double s_max;                                     // Maximum constrained norm for s
-    double h_min;                                     // Minimum barrier value for numerical safety
     bool use_constraint;                              // Enable constrained barrier scaling
     bool use_projection;                              // Enable projection of the adaptive parameter update
+    double robust_mu;                                 // Radius of B_mu for the robust projection state gate
     Eigen::Matrix<double, 3, 3> Q_rot;           	// Lyapunov weighting matrix (rotation)
     Eigen::Matrix<double, 3, 3> P_rot;           	// Lyapunov solution matrix (rotation)
     Eigen::Matrix<double, 3, 3> A_rot;           	// Rotational system matrix
@@ -372,6 +372,10 @@ private:
 
     // Member to unwrap the heading for heading command
     ::_shared_::_compute_::SimplePsiUnwrapState psiState;
+
+    // Keep only the signals needed by experiment tuning when requested.  The
+    // normal, full-fidelity controller log remains the default.
+    bool compact_logging {false};
 
 private:
     // -------------------------------------------------------------------------

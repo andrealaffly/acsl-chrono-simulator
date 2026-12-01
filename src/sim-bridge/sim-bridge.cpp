@@ -36,6 +36,7 @@
  **********************************************************************************************************************/
 
 #include "sim-bridge.hpp"
+#include "sim-ball-payload.hpp"
 
 namespace _acsl_
 {
@@ -127,6 +128,99 @@ void simbridge::ConfigureSimulatorFromConfig()
     this->motor_disturbance.total_efficiency = static_cast<double>(config_file["motor_disturbances"]["total_efficiency"].as_float());
 
     // ------------------------------------------------------------------------
+    // STEP 4.3 – Extract the matched constrained/unconstrained experiment.
+    // ------------------------------------------------------------------------
+    const auto& exp = config_file["experiment"];
+    this->experiment.active = exp["active"].as_str();
+    this->experiment.lap_start_time = static_cast<double>(exp["lap_start_time"].as_float());
+    this->experiment.lap_duration = static_cast<double>(exp["lap_duration"].as_float());
+
+    const auto& dither = exp["thrust_dither"];
+    this->experiment.dither_motor = dither["affected_motor"].as_int();
+    this->experiment.dither_start_time = static_cast<double>(dither["start_time"].as_float());
+    this->experiment.dither_end_time = static_cast<double>(dither["end_time"].as_float());
+    this->experiment.dither_mean = static_cast<double>(dither["mean_efficiency"].as_float());
+    this->experiment.dither_amplitude = static_cast<double>(dither["amplitude"].as_float());
+    this->experiment.dither_frequency_hz = static_cast<double>(dither["frequency_hz"].as_float());
+
+    const auto& square_dither = exp["thrust_square_wave_prime"];
+    this->experiment.square_dither_motor = square_dither["affected_motor"].as_int();
+    this->experiment.square_dither_start_time = static_cast<double>(square_dither["start_time"].as_float());
+    this->experiment.square_dither_end_time = static_cast<double>(square_dither["end_time"].as_float());
+    this->experiment.square_dither_low = static_cast<double>(square_dither["low_efficiency"].as_float());
+    this->experiment.square_dither_high = static_cast<double>(square_dither["high_efficiency"].as_float());
+    this->experiment.square_dither_frequency_hz = static_cast<double>(square_dither["frequency_hz"].as_float());
+
+    const auto& ball = exp["rolling_ball"];
+    this->experiment.ball_mass = static_cast<double>(ball["mass"].as_float());
+    this->experiment.ball_radius = static_cast<double>(ball["radius"].as_float());
+    this->experiment.ball_start_time = static_cast<double>(ball["start_time"].as_float());
+    this->experiment.ball_roll_radius_x = static_cast<double>(ball["roll_radius_x"].as_float());
+    this->experiment.ball_roll_radius_y = static_cast<double>(ball["roll_radius_y"].as_float());
+    this->experiment.ball_roll_frequency_hz = static_cast<double>(ball["frequency_hz"].as_float());
+    this->experiment.ball_roll_phase_rad = static_cast<double>(ball["phase_rad"].as_float());
+    this->experiment.ball_offset_z = static_cast<double>(ball["offset_z"].as_float());
+
+    const auto& prime_ball = exp["rolling_ball_prime"];
+    this->experiment.prime_ball_low_mass = static_cast<double>(prime_ball["low_mass"].as_float());
+    this->experiment.prime_ball_high_mass = static_cast<double>(prime_ball["high_mass"].as_float());
+    this->experiment.prime_ball_radius = static_cast<double>(prime_ball["radius"].as_float());
+    this->experiment.prime_ball_start_time = static_cast<double>(prime_ball["start_time"].as_float());
+    this->experiment.prime_ball_end_time = static_cast<double>(prime_ball["end_time"].as_float());
+    this->experiment.prime_ball_frequency_hz = static_cast<double>(prime_ball["mass_frequency_hz"].as_float());
+    this->experiment.prime_ball_offset = chrono::ChVector3d(
+        static_cast<double>(prime_ball["offset_x"].as_float()),
+        static_cast<double>(prime_ball["offset_y"].as_float()),
+        static_cast<double>(prime_ball["offset_z"].as_float()));
+
+    const auto& object = exp["pickup_drop"];
+    this->experiment.object_mass = static_cast<double>(object["mass"].as_float());
+    this->experiment.object_radius = static_cast<double>(object["equivalent_radius"].as_float());
+    this->experiment.object_offset = chrono::ChVector3d(
+        static_cast<double>(object["offset_x"].as_float()),
+        static_cast<double>(object["offset_y"].as_float()),
+        static_cast<double>(object["offset_z"].as_float()));
+
+    const auto& prime_object = exp["pickup_drop_prime"];
+    this->experiment.prime_object_mass = static_cast<double>(prime_object["mass"].as_float());
+    this->experiment.prime_object_radius = static_cast<double>(prime_object["equivalent_radius"].as_float());
+    this->experiment.prime_object_event_times = {
+        static_cast<double>(prime_object["pickup_1_time"].as_float()),
+        static_cast<double>(prime_object["drop_1_time"].as_float()),
+        static_cast<double>(prime_object["pickup_2_time"].as_float()),
+        static_cast<double>(prime_object["drop_2_time"].as_float()),
+        static_cast<double>(prime_object["pickup_3_time"].as_float()),
+        static_cast<double>(prime_object["drop_3_time"].as_float())};
+    this->experiment.prime_object_offsets = {
+        chrono::ChVector3d(static_cast<double>(prime_object["offset_1_x"].as_float()),
+                           static_cast<double>(prime_object["offset_1_y"].as_float()),
+                           static_cast<double>(prime_object["offset_1_z"].as_float())),
+        chrono::ChVector3d(static_cast<double>(prime_object["offset_2_x"].as_float()),
+                           static_cast<double>(prime_object["offset_2_y"].as_float()),
+                           static_cast<double>(prime_object["offset_2_z"].as_float())),
+        chrono::ChVector3d(static_cast<double>(prime_object["offset_3_x"].as_float()),
+                           static_cast<double>(prime_object["offset_3_y"].as_float()),
+                           static_cast<double>(prime_object["offset_3_z"].as_float()))};
+
+    const auto& impulse = exp["torque_impulse"];
+    this->experiment.impulse_time = static_cast<double>(impulse["time"].as_float());
+    this->experiment.impulse_duration = static_cast<double>(impulse["duration"].as_float());
+    this->experiment.impulse_torque = chrono::ChVector3d(
+        static_cast<double>(impulse["torque_x"].as_float()),
+        static_cast<double>(impulse["torque_y"].as_float()),
+        static_cast<double>(impulse["torque_z"].as_float()));
+
+    const auto& prime_torque = exp["torque_pulses_prime"];
+    this->experiment.prime_torque_start_time = static_cast<double>(prime_torque["start_time"].as_float());
+    this->experiment.prime_torque_end_time = static_cast<double>(prime_torque["end_time"].as_float());
+    this->experiment.prime_torque_period = static_cast<double>(prime_torque["pulse_period"].as_float());
+    this->experiment.prime_torque_width = static_cast<double>(prime_torque["pulse_width"].as_float());
+    this->experiment.prime_torque = chrono::ChVector3d(
+        static_cast<double>(prime_torque["torque_x"].as_float()),
+        static_cast<double>(prime_torque["torque_y"].as_float()),
+        static_cast<double>(prime_torque["torque_z"].as_float()));
+
+    // ------------------------------------------------------------------------
     // STEP 5 – Populate available_locales dynamically from YAML
     //   asVectorRef() iterates all platform bools by name without hardcoding.
     // ------------------------------------------------------------------------
@@ -165,6 +259,13 @@ void simbridge::ConfigureSimulatorFromConfig()
     //   - Store the UAV in simbridge::m_uav (std::unique_ptr<simuavbase>).
     // ------------------------------------------------------------------------
     this->m_uav = available_uavs.createSelectedUAV(this->m_sys.GetPhysicsSystem());
+    if (active_platform == "quadm" && config_file.contains("payload")
+        && config_file["payload"].contains("two_ball_box")
+        && config_file["payload"]["two_ball_box"].as_bool()) {
+        AddQuadmTwoBallPayload(this->m_sys.GetPhysicsSystem(), this->m_uav->GetUAVChassis().body);
+        _message_::SIMULATOR_INFO("[SIMBRG]: QUADM BOX AND TWO PHYSICAL BALLS ACTIVE FROM STARTUP");
+    }
+    this->SetupExperimentTorqueActuators();
 
     // ------------------------------------------------------------------------
     // STEP 7 - Load in the trajectory module
@@ -268,6 +369,7 @@ void simbridge::ConfigureSimulatorFromConfig()
     _message_::SIMULATOR_INFO("[SIMBRG]:  - SIMULATION HARD DEBUG STOP: "   + ::_shared_::_conversions_::bool2string(sim_debug_stop));
     _message_::SIMULATOR_INFO("[SIMBRG]:  - SIMULATION STOP TIME (s): "     + std::to_string(sim_stop_time));
     _message_::SIMULATOR_INFO("[SIMBRG]:  - TREAT UAV AS RIGID BODY: "      + ::_shared_::_conversions_::bool2string(treat_as_rigid_body));
+    _message_::SIMULATOR_INFO("[SIMBRG]:  - ACTIVE EXPERIMENT: "            + experiment.active);
 
 }
 
@@ -589,6 +691,46 @@ void simbridge::UpdateControlAction() {
     double t7 = m_ctrl->get_t7();
     double t8 = m_ctrl->get_t8();
 
+    // Experiment B: fast sinusoidal loss of efficiency on one motor.
+    const double sim_time = this->m_sys.GetPhysicsSystem().GetChTime();
+    if ((this->experiment.active == "B" || this->experiment.active == "F")
+        && sim_time >= this->experiment.dither_start_time
+        && sim_time <= this->experiment.dither_end_time) {
+        constexpr double TWO_PI = 6.28318530717958647692;
+        const double phase = TWO_PI * this->experiment.dither_frequency_hz
+                             * (sim_time - this->experiment.dither_start_time);
+        const double efficiency = std::clamp(
+            this->experiment.dither_mean + this->experiment.dither_amplitude * std::sin(phase),
+            0.0, 1.0);
+        const int motor = this->experiment.dither_motor;
+        if      (motor == 1) { t1 *= efficiency; }
+        else if (motor == 2) { t2 *= efficiency; }
+        else if (motor == 3) { t3 *= efficiency; }
+        else if (motor == 4) { t4 *= efficiency; }
+        else if (motor == 5) { t5 *= efficiency; }
+        else if (motor == 6) { t6 *= efficiency; }
+        else if (motor == 7) { t7 *= efficiency; }
+        else if (motor == 8) { t8 *= efficiency; }
+    }
+    else if (this->experiment.active == "B_prime"
+             && sim_time >= this->experiment.square_dither_start_time
+             && sim_time <= this->experiment.square_dither_end_time) {
+        const double cycles = this->experiment.square_dither_frequency_hz
+                              * (sim_time - this->experiment.square_dither_start_time);
+        const bool high_half_cycle = (static_cast<long long>(std::floor(2.0 * cycles)) % 2) != 0;
+        const double efficiency = high_half_cycle
+            ? this->experiment.square_dither_high : this->experiment.square_dither_low;
+        const int motor = this->experiment.square_dither_motor;
+        if      (motor == 1) { t1 *= efficiency; }
+        else if (motor == 2) { t2 *= efficiency; }
+        else if (motor == 3) { t3 *= efficiency; }
+        else if (motor == 4) { t4 *= efficiency; }
+        else if (motor == 5) { t5 *= efficiency; }
+        else if (motor == 6) { t6 *= efficiency; }
+        else if (motor == 7) { t7 *= efficiency; }
+        else if (motor == 8) { t8 *= efficiency; }
+    }
+
     // ------------------------------------------------------------------------
     // STEP 4 – If motor disturbance logic is enabled, check whether the
     //          disturbance activation time has been reached.
@@ -689,6 +831,158 @@ void simbridge::UpdateControlAction() {
     }
 }
 
+void simbridge::SetupExperimentTorqueActuators()
+{
+    auto& chassis = this->m_uav->GetUAVChassis();
+    this->base_chassis_mass = chassis.body->GetMass();
+    this->base_chassis_inertia = chassis.body->GetInertia();
+
+    const std::array<chrono::ChVector3d, 3> axes = {
+        chrono::ChVector3d(1, 0, 0),
+        chrono::ChVector3d(0, 1, 0),
+        chrono::ChVector3d(0, 0, 1)
+    };
+    for (std::size_t i = 0; i < axes.size(); ++i) {
+        this->experiment_torque[i] = chrono_types::make_shared<chrono::ChForce>();
+        this->experiment_torque[i]->SetName("experiment_torque_" + std::to_string(i));
+        this->experiment_torque[i]->SetBody(chassis.body.get());
+        this->experiment_torque[i]->SetMode(chrono::ChForce::ForceType::TORQUE);
+        this->experiment_torque[i]->SetFrame(chrono::ChForce::ReferenceFrame::BODY);
+        this->experiment_torque[i]->SetRelDir(axes[i]);
+        this->experiment_torque[i]->SetMforce(0.0);
+        chassis.body->AddForce(this->experiment_torque[i]);
+    }
+
+    if (this->m_sys.GetVisConfig().enable_vis
+        && (experiment.active == "C" || experiment.active == "C_prime"
+            || experiment.active == "D" || experiment.active == "D_prime")) {
+        payload_visual = chrono_types::make_shared<PayloadVisual>(chassis.body);
+        this->m_sys.GetPhysicsSystem().AddOtherPhysicsItem(payload_visual);
+    }
+}
+
+void simbridge::SetExperimentTorque(const chrono::ChVector3d& torque)
+{
+    this->experiment_torque[0]->SetMforce(torque.x());
+    this->experiment_torque[1]->SetMforce(torque.y());
+    this->experiment_torque[2]->SetMforce(torque.z());
+}
+
+void simbridge::SetEquivalentPayload(double mass, double radius, const chrono::ChVector3d& offset)
+{
+    auto body = this->m_uav->GetUAVChassis().body;
+    body->SetMass(this->base_chassis_mass + mass);
+
+    chrono::ChMatrix33<> inertia = this->base_chassis_inertia;
+    const double sphere_inertia = 0.4 * mass * radius * radius;
+    const double r2 = offset.Length2();
+    for (int i = 0; i < 3; ++i) {
+        for (int j = 0; j < 3; ++j) {
+            inertia(i, j) += (i == j ? sphere_inertia + mass * r2 : 0.0)
+                             - mass * offset[i] * offset[j];
+        }
+    }
+    body->SetInertia(inertia);
+}
+
+void simbridge::UpdateExperimentDisturbance()
+{
+    const double t = this->m_sys.GetPhysicsSystem().GetChTime();
+    auto body = this->m_uav->GetUAVChassis().body;
+    body->SetMass(this->base_chassis_mass);
+    body->SetInertia(this->base_chassis_inertia);
+    this->SetExperimentTorque(chrono::ChVector3d(0, 0, 0));
+
+    double payload_mass = 0.0;
+    double payload_radius = 0.0;
+    chrono::ChVector3d payload_offset(0, 0, 0);
+
+    if (this->experiment.active == "C" && t >= this->experiment.ball_start_time) {
+        constexpr double TWO_PI = 6.28318530717958647692;
+        const double phase = TWO_PI * this->experiment.ball_roll_frequency_hz
+                             * (t - this->experiment.ball_start_time);
+        payload_mass = this->experiment.ball_mass;
+        payload_radius = this->experiment.ball_radius;
+        payload_offset = chrono::ChVector3d(
+            this->experiment.ball_roll_radius_x * std::sin(phase),
+            this->experiment.ball_roll_radius_y * std::sin(phase + this->experiment.ball_roll_phase_rad),
+            this->experiment.ball_offset_z);
+    }
+    else if (this->experiment.active == "C_prime"
+             && t >= this->experiment.prime_ball_start_time
+             && t <= this->experiment.prime_ball_end_time) {
+        const double cycles = this->experiment.prime_ball_frequency_hz
+                              * (t - this->experiment.prime_ball_start_time);
+        const bool high_half_cycle = (static_cast<long long>(std::floor(2.0 * cycles)) % 2) != 0;
+        payload_mass = high_half_cycle ? this->experiment.prime_ball_high_mass
+                                       : this->experiment.prime_ball_low_mass;
+        payload_radius = this->experiment.prime_ball_radius;
+        const double direction = high_half_cycle ? 1.0 : -1.0;
+        payload_offset = chrono::ChVector3d(
+            direction * this->experiment.prime_ball_offset.x(),
+            -direction * this->experiment.prime_ball_offset.y(),
+            this->experiment.prime_ball_offset.z());
+    }
+    else if (this->experiment.active == "D") {
+        const double first_event = this->experiment.lap_start_time + this->experiment.lap_duration;
+        const int completed_laps = static_cast<int>(std::floor((t - first_event) / this->experiment.lap_duration));
+        const bool payload_attached = t >= first_event && completed_laps >= 0 && (completed_laps % 2 == 0);
+        if (payload_attached) {
+            payload_mass = this->experiment.object_mass;
+            payload_radius = this->experiment.object_radius;
+            payload_offset = this->experiment.object_offset;
+        }
+    }
+    else if (this->experiment.active == "D_prime") {
+        const auto& events = this->experiment.prime_object_event_times;
+        int pickup_index = -1;
+        if (t >= events[0] && t < events[1]) pickup_index = 0;
+        else if (t >= events[2] && t < events[3]) pickup_index = 1;
+        else if (t >= events[4] && t < events[5]) pickup_index = 2;
+        if (pickup_index >= 0) {
+            payload_mass = this->experiment.prime_object_mass;
+            payload_radius = this->experiment.prime_object_radius;
+            payload_offset = this->experiment.prime_object_offsets[pickup_index];
+        }
+    }
+
+    if (payload_visual)
+        payload_visual->SetPayload(payload_mass, payload_radius, payload_offset);
+
+    if (payload_mass > 0.0) {
+        this->SetEquivalentPayload(payload_mass, payload_radius, payload_offset);
+        const chrono::ChVector3d gravity_ned(0, 0, payload_mass * 9.81);
+        const chrono::ChVector3d gravity_body = this->m_state.quat.RotateBack(gravity_ned);
+        this->SetExperimentTorque(chrono::Vcross(payload_offset, gravity_body));
+    }
+
+    if (this->experiment.active == "E"
+        && t >= this->experiment.impulse_time
+        && t < this->experiment.impulse_time + this->experiment.impulse_duration) {
+        this->SetExperimentTorque(this->experiment.impulse_torque);
+    }
+    else if (this->experiment.active == "E_prime"
+             && t >= this->experiment.prime_torque_start_time
+             && t < this->experiment.prime_torque_end_time) {
+        const double elapsed = t - this->experiment.prime_torque_start_time;
+        const int pulse = static_cast<int>(std::floor(elapsed / this->experiment.prime_torque_period));
+        const double within_pulse = elapsed - pulse * this->experiment.prime_torque_period;
+        if (within_pulse < this->experiment.prime_torque_width) {
+            const auto& q = this->experiment.prime_torque;
+            chrono::ChVector3d applied;
+            switch (pulse % 6) {
+                case 0: applied = chrono::ChVector3d( q.x(),  q.y(),  q.z()); break;
+                case 1: applied = chrono::ChVector3d(-q.y(),  q.x(), -q.z()); break;
+                case 2: applied = chrono::ChVector3d(-q.x(), -q.y(),  q.z()); break;
+                case 3: applied = chrono::ChVector3d( q.y(), -q.x(), -q.z()); break;
+                case 4: applied = chrono::ChVector3d( q.x(), -q.y(), -q.z()); break;
+                default: applied = chrono::ChVector3d(-q.x(), q.y(), q.z()); break;
+            }
+            this->SetExperimentTorque(applied);
+        }
+    }
+}
+
 // =====================================================================================================================
 // UpdatePhysicsSystem()
 //
@@ -711,6 +1005,8 @@ void simbridge::UpdateControlAction() {
 // =====================================================================================================================
 void simbridge::UpdatePhysicsSystem()
 {
+
+    this->UpdateExperimentDisturbance();
 
     // ------------------------------------------------------------------------
     // STEP 1 – Advance Chrono physics by one step using config step size.

@@ -46,6 +46,7 @@
 #include "sim-environment.hpp"      // Import the header file for the ENV API
 #include "sim-traj-selection.hpp"   // Import the header file for the Trajectory selection module
 #include "sim-controllers.hpp"      // Import the header file for the controllers
+#include "sim-payload-visual.hpp"
 
 namespace _acsl_
 {
@@ -154,6 +155,11 @@ private:
     // ------------------------------------------------------------------------
     void UpdateControlAction();
 
+    void UpdateExperimentDisturbance();
+    void SetupExperimentTorqueActuators();
+    void SetEquivalentPayload(double mass, double radius, const chrono::ChVector3d& offset);
+    void SetExperimentTorque(const chrono::ChVector3d& torque);
+
     // ------------------------------------------------------------------------
     // Function: Updates the physics system for the acsl physics simulator
     // ------------------------------------------------------------------------
@@ -222,6 +228,61 @@ private:
         double time_of_disturbance;
         double total_efficiency;
     } motor_disturbance;
+
+    // Repeatable scenarios for matched constrained/unconstrained trials.
+    // Times are simulation seconds; vectors use body/NED axes.
+    struct experiment_parameters {
+        std::string active;
+        double lap_start_time;
+        double lap_duration;
+        int dither_motor;
+        double dither_start_time;
+        double dither_end_time;
+        double dither_mean;
+        double dither_amplitude;
+        double dither_frequency_hz;
+        int square_dither_motor;
+        double square_dither_start_time;
+        double square_dither_end_time;
+        double square_dither_low;
+        double square_dither_high;
+        double square_dither_frequency_hz;
+        double ball_mass;
+        double ball_radius;
+        double ball_start_time;
+        double ball_roll_radius_x;
+        double ball_roll_radius_y;
+        double ball_roll_frequency_hz;
+        double ball_roll_phase_rad;
+        double ball_offset_z;
+        double prime_ball_low_mass;
+        double prime_ball_high_mass;
+        double prime_ball_radius;
+        double prime_ball_start_time;
+        double prime_ball_end_time;
+        double prime_ball_frequency_hz;
+        chrono::ChVector3d prime_ball_offset;
+        double object_mass;
+        double object_radius;
+        chrono::ChVector3d object_offset;
+        double prime_object_mass;
+        double prime_object_radius;
+        std::array<double, 6> prime_object_event_times;
+        std::array<chrono::ChVector3d, 3> prime_object_offsets;
+        double impulse_time;
+        double impulse_duration;
+        chrono::ChVector3d impulse_torque;
+        double prime_torque_start_time;
+        double prime_torque_end_time;
+        double prime_torque_period;
+        double prime_torque_width;
+        chrono::ChVector3d prime_torque;
+    } experiment;
+
+    double base_chassis_mass{0.0};
+    chrono::ChMatrix33<> base_chassis_inertia;
+    std::array<std::shared_ptr<chrono::ChForce>, 3> experiment_torque;
+    std::shared_ptr<PayloadVisual> payload_visual;
     
     // ------------------------------------------------------------------------
     // Boolean for telling the system it's debugging configuration
