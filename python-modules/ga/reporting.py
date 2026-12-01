@@ -77,14 +77,17 @@ TAG = "[--ACSL GA--]"
 # Console
 # =============================================================================
 def info(message: str) -> None:
+    """Print a green [INFO] line to the console."""
     print(f"{COLOR_GREEN}[INFO] {TAG} {message}{COLOR_RESET}", flush=True)
 
 
 def warning(message: str) -> None:
+    """Print an orange [WARN] line to the console."""
     print(f"{COLOR_ORANGE}[WARN] {TAG} {message}{COLOR_RESET}", flush=True)
 
 
 def error(message: str) -> None:
+    """Print a red [ERROR] line to the console."""
     print(f"{COLOR_RED}[ERROR] {TAG} {message}{COLOR_RESET}", flush=True)
 
 
@@ -139,6 +142,7 @@ class SessionFiles:
     writes history.csv's header."""
 
     def __init__(self, session_dir: Path, gene_names: list[str]) -> None:
+        """Create the session's folders and start history.csv with its header row."""
         self.session_dir = session_dir
         self.console_dir = session_dir / "console"
         self.pareto_dir = session_dir / "pareto"
@@ -155,6 +159,7 @@ class SessionFiles:
             csv.writer(handle).writerow(HISTORY_COLUMNS + gene_names)
 
     def update_progress(self, **fields: Any) -> None:
+        """Merge the changed fields into progress.json and rewrite it, stamped with the time."""
         self._progress.update(fields, updated=time.strftime("%Y-%m-%d %H:%M:%S"))
         write_json(self.progress_path, self._progress)
 

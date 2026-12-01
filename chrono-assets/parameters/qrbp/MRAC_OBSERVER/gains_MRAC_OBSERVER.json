@@ -334,12 +334,12 @@
         [0, 0, -319.9822]
       ]
     },
-    "projection_x_max_K_hat_y_observer": 32400,
-    "projection_epsilon_K_hat_y_observer": 50,
+    "projection_x_max_K_hat_y_observer": 32400.0,
+    "projection_epsilon_K_hat_y_observer": 50.0,
     "projection_x_max_Theta_hat_observer": 0.009,
     "projection_epsilon_Theta_hat_observer": 0.0001,
-    "projection_x_max_K_hat_g_y_observer": 202500,
-    "projection_epsilon_K_hat_g_y_observer": 50,
+    "projection_x_max_K_hat_g_y_observer": 202500.0,
+    "projection_epsilon_K_hat_g_y_observer": 50.0,
     "lambda_bar_observer": 0.5924,
     "theta_bar_observer": 1.4142
   },
@@ -444,14 +444,14 @@
         [0, 0, -56.0028]
       ]
     },
-    "projection_x_max_K_hat_y_differentiator": 200,
-    "projection_epsilon_K_hat_y_differentiator": 5,
+    "projection_x_max_K_hat_y_differentiator": 200.0,
+    "projection_epsilon_K_hat_y_differentiator": 5.0,
     "projection_x_max_Theta_hat_differentiator": 0.5,
     "projection_epsilon_Theta_hat_differentiator": 0.01,
-    "projection_x_max_K_hat_g_y_differentiator": 200,
-    "projection_epsilon_K_hat_g_y_differentiator": 5,
-    "lambda_bar_differentiator": 1,
-    "theta_bar_differentiator": 1
+    "projection_x_max_K_hat_g_y_differentiator": 200.0,
+    "projection_epsilon_K_hat_g_y_differentiator": 5.0,
+    "lambda_bar_differentiator": 1.0,
+    "theta_bar_differentiator": 1.0
   }
 
 }

@@ -61,9 +61,14 @@
 #
 #         penalty_base * (1 + (T - t_survival) / T)
 #
-#     where T is the trajectory length. That lies between penalty_base and
+#     where T is the trajectory length (Tmax, as announced by the simulator,
+#     not the baseline's flight time). That lies between penalty_base and
 #     2 * penalty_base, so surviving longer is better, but any completed run
 #     (at most max_normalized) beats any crashed one.
+#
+#     The baseline only has to get airborne (survive baseline_min_flight_seconds):
+#     a crashed baseline still sets the normalization (its objectives are
+#     measured up to the crash) and the GA tunes from there.
 ###############################################################################
 
 from __future__ import annotations
@@ -91,6 +96,7 @@ class MetricSettings:
 
     @classmethod
     def from_config(cls, config: dict) -> "MetricSettings":
+        """Read the measuring settings from ga-config.yaml, with defaults for missing keys."""
         objectives = config.get("objectives") or {}
         crash = config.get("crash") or {}
         return cls(
@@ -122,6 +128,7 @@ class RunMetrics:
         return np.array([self.position, self.velocity, self.effort], dtype=float)
 
     def to_dict(self) -> dict:
+        """All fields as a plain dict, for the JSON reports."""
         return asdict(self)
 
 
@@ -218,7 +225,9 @@ class Scorer:
     baseline dry run), and to the weighted sum used by the single-objective
     algorithms and for picking the single best solution."""
 
-    def __init__(self, reference: RunMetrics, config: dict) -> None:
+    def __init__(self, reference: RunMetrics, config: dict, trajectory_duration: float) -> None:
+        """Set weights, cap, penalty and tolerance from the config and normalise against the
+        baseline run."""
         objectives = config.get("objectives") or {}
         crash = config.get("crash") or {}
         weights = objectives.get("weights") or {}
@@ -227,14 +236,16 @@ class Scorer:
             raise ValueError("ga-config.yaml: at least one objective weight must be positive")
         self.max_normalized = float(objectives.get("max_normalized", 100.0))
         self.penalty_base = float(crash.get("penalty_base", 1000.0))
-        self.time_tolerance = float(crash.get("time_tolerance_seconds", 0.5))
+        # early_end_tolerance_seconds was called time_tolerance_seconds; older config files still use that name
+        self.time_tolerance = float(crash.get("early_end_tolerance_seconds", crash.get("time_tolerance_seconds", 0.5)))
 
         # Divisors for normalization. The tiny floor avoids dividing by zero
         # for an objective the baseline happens to score exactly 0 on.
         self.reference = np.maximum(np.abs(reference.raw()), 1e-9)
-        # The baseline flew the whole trajectory, so its last logged time is
-        # how long every candidate is expected to survive (T above).
-        self.expected_duration = max(reference.final_time, 1e-9)
+        # How long every candidate is expected to survive (T above): the
+        # trajectory length the simulator announced, independent of how far
+        # the baseline got.
+        self.expected_duration = max(float(trajectory_duration), 1e-9)
         self.baseline_score = self.weighted(self.objectives(reference))
 
     def ended_early(self, metrics: RunMetrics) -> bool:
@@ -247,11 +258,15 @@ class Scorer:
         deficit = float(np.clip((self.expected_duration - survival_time) / self.expected_duration, 0.0, 1.0))
         return np.full(len(OBJECTIVES), self.penalty_base * (1.0 + deficit))
 
-    def objectives(self, metrics: Optional[RunMetrics]) -> np.ndarray:
+    def objectives(self, metrics: Optional[RunMetrics], abnormal_exit: bool = False) -> np.ndarray:
         """The objective vector of a run. `metrics` is None when the run
-        produced no usable log at all, which scores the worst penalty."""
+        produced no usable log at all, which scores the worst penalty.
+        `abnormal_exit` (non-zero simulator exit code) means the simulator
+        stopped before Tmax, so the run scores the penalty at its last sample."""
         if metrics is None:
             return self.penalty(0.0)
+        if abnormal_exit:
+            return self.penalty(metrics.crash_time if metrics.crashed else metrics.final_time)
         if metrics.crashed:
             return self.penalty(metrics.crash_time or 0.0)
         if self.ended_early(metrics):

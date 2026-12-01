@@ -83,6 +83,8 @@ def is_multi_objective(name: str) -> bool:
 
 
 class Optimizer:
+    """Ask/tell wrapper around a pymoo algorithm: ask() hands out a generation of genes, tell()
+    returns their scores."""
     def __init__(self, name: str, population_size: int, generations: int, xl: np.ndarray, xu: np.ndarray, x0: np.ndarray,
                  n_obj: int, seed: Optional[int]) -> None:
         """
@@ -118,6 +120,7 @@ class Optimizer:
 
     @staticmethod
     def _make_algorithm(name: str, population_size: int, initial: np.ndarray):
+        """Create the pymoo algorithm for this name, seeded with the given initial population."""
         if name == "nsga2":
             from pymoo.algorithms.moo.nsga2 import NSGA2
             return NSGA2(pop_size=population_size, sampling=initial)

@@ -132,6 +132,7 @@ class ColumnCheck:
 
     @property
     def ok(self) -> bool:
+        """True when every required column is present and none has a problem."""
         return not self.missing and not self.problems
 
     def describe(self) -> str:
@@ -217,6 +218,7 @@ class ControllerLog:
 
 
 def _to_float(text: str) -> float:
+    """Parse a log cell, giving NaN for anything that isn't a number."""
     try:
         return float(text)
     except ValueError:

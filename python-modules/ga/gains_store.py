@@ -133,6 +133,7 @@ def _pid_alive(pid: int) -> bool:
 
 
 def read_lock() -> Optional[dict]:
+    """The current lock file's contents, or None if there is no readable lock."""
     try:
         return json.loads(LOCK_PATH.read_text())
     except (OSError, ValueError):
@@ -166,10 +167,12 @@ def recover_stale_lock() -> Optional[str]:
 
     gains_path = Path(lock.get("gains_path", ""))
     snapshot_path = Path(lock.get("snapshot_path", ""))
-    LOCK_PATH.unlink()
     if not snapshot_path.is_file():
-        return f"Removed stale GA lock; its snapshot {snapshot_path} is missing, so {gains_path} was NOT restored"
+        # Keep the lock: the gains file may still hold a candidate, so a new session must not adopt it as its baseline
+        raise StoreError(f"A previous GA session left candidate gains in {gains_path}, but its snapshot {snapshot_path} "
+                         f"is missing. Restore the gains by hand, then delete {LOCK_PATH}")
     write_atomic(gains_path, snapshot_path.read_bytes())
+    LOCK_PATH.unlink()   # only once the original gains are back, so a failed restore is retried next time
     return f"Restored {gains_path} from {snapshot_path} (left behind by an interrupted GA session)"
 
 
@@ -180,6 +183,8 @@ class GainsStore:
     """The active gains file of one session: snapshot, candidates, restore."""
 
     def __init__(self, ctx: SimContext, timestamp: str) -> None:
+        """Remember the gains file and where this session's snapshot will go; nothing is touched
+        yet."""
         self.ctx = ctx
         self.timestamp = timestamp
         self.gains_path = ctx.gains_path

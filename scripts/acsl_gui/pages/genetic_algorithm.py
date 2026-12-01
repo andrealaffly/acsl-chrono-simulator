@@ -94,6 +94,7 @@ class _GainRow:
     and its range factor."""
 
     def __init__(self, entry: ga.Entry, mode: str, factor: str) -> None:
+        """Start from the remembered mode and range (OFF if that mode isn't allowed for this entry)."""
         self.entry = entry
         self.mode_var = tk.StringVar(value=mode if mode in entry.modes else ga.OFF)
         self.factor_var = tk.StringVar(value=factor)
@@ -105,6 +106,8 @@ class _GainRow:
 
 
 class GeneticAlgorithmPage(Page):
+    """The Genetic Algorithm page: pick gains to tune, edit ga-config.yaml, run pre-flight,
+    start/stop a session and apply results."""
     key = "genetic_algorithm"
     label = "Genetic Algorithm"
 
@@ -112,6 +115,8 @@ class GeneticAlgorithmPage(Page):
     STOP_WAIT_SECONDS = 20.0      # how long closing the GUI waits for the GA to restore the gains
 
     def __init__(self, shell, repo_dir: Path) -> None:
+        """Load the ga-config.yaml defaults; the controller, its gains and the widgets are set up in
+        build()/on_show()."""
         super().__init__(shell)
         self.repo_dir = repo_dir
         self.defaults = ga.load_defaults()               # config/ga-config.yaml
@@ -136,6 +141,7 @@ class GeneticAlgorithmPage(Page):
 
     # --- Page interface ---------------------------------------------------------
     def build(self, parent: ttk.Frame) -> tk.Widget:
+        """Create the header, the button bar and the Gains / Settings / Pre-flight / Run tabs."""
         root = ttk.Frame(parent, style="App.TFrame")
         ttk.Label(root, text="GENETIC ALGORITHM", style="Eyebrow.TLabel").pack(anchor="w")
         ttk.Label(root, text="Tune the active controller's gains on position error, velocity error and effort "
@@ -163,18 +169,23 @@ class GeneticAlgorithmPage(Page):
         # Another page (Settings, a mission load) may have changed the
         # active controller or its gains, so reload whenever shown. Unsaved
         # Settings-tab edits are kept.
+        """Reload the active controller and its gains every time the page is shown (another page may
+        have changed them), unless a session is running. Unsaved Settings-tab edits are kept."""
         if not self._running:
             self._refresh()
 
     def has_unsaved_changes(self) -> bool:
+        """True while a session runs or the Settings tab has unsaved edits."""
         return self._running or self._config_dirty
 
     # Mission hooks (see Page): Save Mission includes unsaved Settings-tab
     # edits; Load Mission replaces them with the mission's ga-config.yaml.
     def save_config(self) -> bool:
+        """Mission hook: save the Settings tab's edits. Returns whether it saved."""
         return self._save_config()
 
     def reload_config(self) -> None:
+        """Mission hook: reload ga-config.yaml from disk (only once the page has been built)."""
         if self._config_doc is not None:   # built yet?
             self._load_config()
 
@@ -188,10 +199,12 @@ class GeneticAlgorithmPage(Page):
 
     @property
     def _running(self) -> bool:
+        """True while the GA process is running."""
         return self._console is not None and self._console.running
 
     # --- Header and buttons -----------------------------------------------------
     def _build_header(self, root: ttk.Frame) -> None:
+        """The summary box: platform/controller, gains file, log columns and estimated runtime."""
         box = tk.Frame(root, bg=theme.SURFACE_2, highlightthickness=1, highlightbackground=theme.BORDER, padx=16, pady=12)
         box.pack(fill="x")
         self._header = {}
@@ -203,6 +216,7 @@ class GeneticAlgorithmPage(Page):
             self._header[name].grid(row=row, column=1, sticky="w")
 
     def _build_buttons(self, root: ttk.Frame) -> None:
+        """The Start / Stop / Run Pre-flight / Reload / Apply Tuned Gains buttons."""
         bar = ttk.Frame(root, style="App.TFrame")
         bar.pack(fill="x", pady=(10, 0))
         self._buttons = {
@@ -226,6 +240,7 @@ class GeneticAlgorithmPage(Page):
 
     # --- Gains tab --------------------------------------------------------------
     def _build_gains_tab(self, tab: ttk.Frame) -> None:
+        """The gene count, Clear All, the range help and the scrolling list of tunable entries."""
         top = ttk.Frame(tab, style="App.TFrame")
         top.pack(fill="x", pady=(0, 6))
         self._genes_label = ttk.Label(top, text="", style="SubHeading.TLabel")
@@ -272,6 +287,7 @@ class GeneticAlgorithmPage(Page):
         self._update_gene_count()
 
     def _on_row_changed(self, row: _GainRow) -> None:
+        """Remember a row's new mode/range and refresh its gene count and the total."""
         self._choices[row.entry.path] = (row.mode_var.get(), row.factor_var.get())
         self._update_row(row)
         self._update_gene_count()
@@ -286,6 +302,7 @@ class GeneticAlgorithmPage(Page):
             row.genes_label.configure(text="" if mode == ga.OFF else f"{genes}  ({ga.MODE_DESCRIPTIONS[mode]})", fg=theme.TEXT)
 
     def _update_gene_count(self) -> None:
+        """Show the total genes and entries selected."""
         total = sum(ga.gene_count(self.baseline, *row.as_tuple()) or 0 for row in self._rows)
         entries = sum(row.mode_var.get() != ga.OFF for row in self._rows)
         self._genes_label.configure(text=f"{total} gene(s) selected across {entries} entr{'y' if entries == 1 else 'ies'}")
@@ -382,6 +399,7 @@ class GeneticAlgorithmPage(Page):
         return ga.check_setting(path, text)
 
     def _on_config_changed(self, path: str) -> None:
+        """A Settings field changed: outline it red if invalid and mark the tab unsaved."""
         entry = self._config_entries.get(path)
         if entry is not None:
             entry.configure(style="FieldInvalid.TEntry" if self._field_problem(path) else "Field.TEntry")
@@ -424,6 +442,8 @@ class GeneticAlgorithmPage(Page):
         return True
 
     def _update_estimate(self) -> None:
+        """Estimate the session's runtime from the last run's wall time and the population,
+        generations and concurrency."""
         label = self._header["estimate"]
         if self._wall_per_run is None:
             label.configure(text="unknown (no previous log of this controller)")
@@ -456,12 +476,14 @@ class GeneticAlgorithmPage(Page):
         return checks
 
     def _on_check(self) -> None:
+        """Run Pre-flight button: run the checks and show the Pre-flight tab."""
         failures = ga.blocking_failures(self._run_preflight())
         self._notebook.select(self._tabs["Pre-flight"])
         self.shell.set_status(f"Pre-flight: {len(failures)} blocking problem(s)." if failures else "Pre-flight passed.")
 
     # --- Run tab ----------------------------------------------------------------
     def _build_run_tab(self, tab: ttk.Frame) -> None:
+        """The session status rows, progress bar, results table and GA console."""
         status = ttk.Frame(tab, style="App.TFrame")
         status.pack(fill="x")
         self._run_labels = {}
@@ -496,6 +518,7 @@ class GeneticAlgorithmPage(Page):
 
     # --- Loading ----------------------------------------------------------------
     def _on_reload(self) -> None:
+        """Reload button: confirm discarding unsaved settings, then reload everything from disk."""
         if self._config_dirty and not dialogs.ask_yes_no(
             self.shell.root, "Discard changes?", f"Discard your unsaved changes to {ga.GA_CONFIG_PATH.name}?", yes="Discard", no="Cancel"
         ):
@@ -558,6 +581,8 @@ class GeneticAlgorithmPage(Page):
 
     # --- Start / Stop -----------------------------------------------------------
     def _on_start(self) -> None:
+        """Start button: save pending settings, build the session from the selected gains, confirm
+        and launch the GA."""
         if self._running:
             return
         # Sessions run with the saved ga-config.yaml, so unsaved Settings
@@ -606,6 +631,7 @@ class GeneticAlgorithmPage(Page):
         self._poll_progress()
 
     def _on_stop(self) -> None:
+        """Stop button: send Ctrl+C so the GA finishes up and restores the original gains."""
         if self._running:
             self._console.write("\nStopping GA (Ctrl+C): finishing up and restoring the original gains...\n")
             self.shell.set_status("Stopping GA session...")
@@ -621,6 +647,7 @@ class GeneticAlgorithmPage(Page):
 
     # --- Progress ---------------------------------------------------------------
     def _poll_progress(self) -> None:
+        """Timer loop: refresh the Run tab from progress.json while the session runs."""
         self._update_progress()
         if self._running:
             self.shell.root.after(self.PROGRESS_INTERVAL_MS, self._poll_progress)
@@ -694,6 +721,8 @@ class GeneticAlgorithmPage(Page):
         return files[choice] if choice else None
 
     def _on_apply(self) -> None:
+        """Apply Tuned Gains button: pick a tuned file and, after confirmation, copy it over the
+        active gains file."""
         if self.ctx is None:
             dialogs.show_error(self.shell.root, "No controller", "No active platform/controller in sim-config.yaml.")
             return

@@ -155,14 +155,17 @@ class SimContext:
 
     @property
     def controller_dir(self) -> Path:
+        """Folder holding this controller's gains file (and its baseline/tuned subfolders)."""
         return self.gains_path.parent
 
     @property
     def baseline_dir(self) -> Path:
+        """Where the session's snapshot of the original gains is kept."""
         return self.controller_dir / BASELINE_FOLDER
 
     @property
     def tuned_dir(self) -> Path:
+        """Where the GA writes its tuned gains files."""
         return self.controller_dir / TUNED_FOLDER
 
     @property
@@ -177,6 +180,7 @@ class SimContext:
 
     @property
     def label(self) -> str:
+        """'platform / CONTROLLER' text used in messages."""
         return f"{self.platform} / {self.controller_name}"
 
 

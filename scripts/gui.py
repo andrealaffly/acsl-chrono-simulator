@@ -66,9 +66,9 @@ if str(PYTHON_MODULES_DIR) not in sys.path:
     sys.path.insert(0, str(PYTHON_MODULES_DIR))
 
 
-# Checked before anything else imports tkinter, so a missing system package
-# fails with a one-line fix instead of a raw ModuleNotFoundError traceback.
 def _require_tkinter() -> None:
+    """Exit with a one-line install hint if tkinter is missing. Checked before anything imports
+    tkinter, so the user sees the fix instead of a ModuleNotFoundError traceback."""
     if importlib.util.find_spec("tkinter") is not None:
         return
     print(
@@ -81,6 +81,8 @@ def _require_tkinter() -> None:
 
 
 def main() -> int:
+    """Build the app window, register the pages (Simulator, Genetic Algorithm if numpy/pymoo are
+    available, Settings) and run it."""
     _require_tkinter()
 
     # Imported here, not at module scope, so _require_tkinter()'s friendly

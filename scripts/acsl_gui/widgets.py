@@ -57,6 +57,7 @@ class ScrollableFrame(ttk.Frame):
     Put content in .body; the mouse wheel scrolls while hovering it."""
 
     def __init__(self, parent: tk.Widget) -> None:
+        """Build the canvas + scrollbar pair and the inner .body frame that holds the content."""
         super().__init__(parent, style="App.TFrame")
         self._canvas = tk.Canvas(self, bg=theme.BG, highlightthickness=0, borderwidth=0)
         scrollbar = ttk.Scrollbar(self, orient="vertical", command=self._canvas.yview, style="Vertical.TScrollbar")
@@ -66,29 +67,35 @@ class ScrollableFrame(ttk.Frame):
 
         self.body = ttk.Frame(self._canvas, style="App.TFrame", padding=(4, 0, 4, 0))
         self._window = self._canvas.create_window((0, 0), window=self.body, anchor="nw")
+        # Grow the scroll area as the content grows, and stretch the content to the canvas width
         self.body.bind("<Configure>", lambda _e: self._canvas.configure(scrollregion=self._canvas.bbox("all")))
         self._canvas.bind("<Configure>", lambda e: self._canvas.itemconfigure(self._window, width=e.width))
+        # Only grab the mouse wheel while the pointer is over this frame, so other scroll areas keep
+        # theirs
         self._canvas.bind("<Enter>", lambda _e: self._bind_wheel())
         self._canvas.bind("<Leave>", lambda _e: self._unbind_wheel())
 
-    # Empties the body and scrolls back to the top, for content that is
-    # rebuilt in place (e.g. the Gains view after switching controllers).
     def clear(self) -> None:
+        """Empty the body and scroll back to the top, for content rebuilt in place (e.g. the Gains
+        view after switching controllers)."""
         for child in self.body.winfo_children():
             child.destroy()
         self._canvas.yview_moveto(0.0)
 
     def _bind_wheel(self) -> None:
+        """Route mouse-wheel events to this frame (Windows/macOS wheel, Linux buttons 4/5)."""
         self._canvas.bind_all("<MouseWheel>", self._on_wheel)
         self._canvas.bind_all("<Button-4>", self._on_wheel)
         self._canvas.bind_all("<Button-5>", self._on_wheel)
 
     def _unbind_wheel(self) -> None:
+        """Release the mouse wheel when the pointer leaves the frame."""
         self._canvas.unbind_all("<MouseWheel>")
         self._canvas.unbind_all("<Button-4>")
         self._canvas.unbind_all("<Button-5>")
 
     def _on_wheel(self, event: tk.Event) -> None:
+        """Scroll 3 lines per Linux button click, or 1 line per Windows/macOS wheel notch."""
         if getattr(event, "num", None) == 4:
             self._canvas.yview_scroll(-3, "units")
         elif getattr(event, "num", None) == 5:
@@ -102,6 +109,7 @@ class Chip(tk.Label):
     one thing on a card worth noticing (e.g. a scaling coefficient != 1)."""
 
     def __init__(self, parent: tk.Widget, text: str, *, accent: bool = False) -> None:
+        """Create the label with the accent or muted colors."""
         super().__init__(
             parent,
             text=text,

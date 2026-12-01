@@ -95,9 +95,17 @@ crash:
   # above max_normalized so any completed run beats any crashed one.
   penalty_base: 1000.0
 
-  # A log that ends more than this many seconds before the baseline's does
-  # (killed run, simulator error) is scored like a crash at its last sample
-  time_tolerance_seconds: 0.5
+  # A run counts as a full flight if its log reaches the end of the
+  # trajectory, give or take this many seconds. A log that stops earlier
+  # (the simulator was killed or errored out) is scored like a crash.
+  early_end_tolerance_seconds: 0.5
+
+  # Before tuning, the GA flies your current gains twice (the "baseline").
+  # They don't have to be good: the baseline only needs to stay in the air
+  # for this many seconds. If it crashes after that, tuning still starts
+  # and the GA works to make the flight last longer and track better.
+  # If it crashes sooner, the session stops so you can fix the gains first.
+  baseline_min_flight_seconds: 5.0
 
 # ============================================================================
 # Simulation runs

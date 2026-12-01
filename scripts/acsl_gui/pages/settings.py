@@ -144,6 +144,8 @@ EXCLUSIVE_GROUPS: dict[str, list] = {
 
 
 def _list_stems(directory: Path) -> list[str]:
+    """Sorted file names (without extension) in a folder, skipping hidden files; [] if it doesn't
+    exist."""
     if not directory.is_dir():
         return []
     return sorted(p.stem for p in directory.iterdir() if p.is_file() and not p.name.startswith("."))
@@ -163,13 +165,16 @@ class _ExclusiveGroup:
     """When one member BooleanVar is checked, unchecks the rest of the group."""
 
     def __init__(self) -> None:
+        """Start with no members."""
         self._vars: list[tk.BooleanVar] = []
 
     def add(self, var: tk.BooleanVar) -> None:
+        """Add a checkbox variable to the group."""
         self._vars.append(var)
         var.trace_add("write", lambda *_args, v=var: self._on_change(v))
 
     def _on_change(self, changed: tk.BooleanVar) -> None:
+        """When a member is checked, uncheck every other member."""
         if not changed.get():
             return
         for other in self._vars:
@@ -181,6 +186,7 @@ class _FileForm:
     """Holds one config file's parsed Document plus its live tk.Variables."""
 
     def __init__(self, path: Path) -> None:
+        """Parse the file; the variables and widgets are filled in as the tab is built."""
         self.path = path
         self.document = Document(path)
         self.vars: dict[str, tk.Variable] = {}
@@ -193,10 +199,13 @@ class _FileForm:
 
 
 class SettingsPage(Page):
+    """The Settings page: one editor tab per config/*.yaml file plus the Gains tab, and mission
+    save/load/delete."""
     key = "settings"
     label = "Settings"
 
     def __init__(self, shell, repo_dir: Path) -> None:
+        """Remember the config folder; the tabs are built in build()."""
         super().__init__(shell)
         self.repo_dir = repo_dir
         self.config_dir = repo_dir / "config"
@@ -209,6 +218,8 @@ class SettingsPage(Page):
 
     # --- Page interface ---------------------------------------------------
     def build(self, parent: ttk.Frame) -> tk.Widget:
+        """Make sure the Default mission exists, then create the mission toolbar and one tab per
+        config file."""
         self._ensure_default_mission_snapshot()
 
         root = ttk.Frame(parent, style="App.TFrame")
@@ -232,6 +243,7 @@ class SettingsPage(Page):
         return root
 
     def has_unsaved_changes(self) -> bool:
+        """True if any config tab or the Gains tab has unsaved edits."""
         return any(form.dirty for form in self.forms.values()) or (self._gains is not None and self._gains.dirty)
 
     # --- Missions -------------------------------------------------------
@@ -242,6 +254,7 @@ class SettingsPage(Page):
     # current edits to config/*.yaml and then copies that same result into
     # config/<name>/.
     def _mission_dir(self, name: str) -> Path:
+        """The folder a mission is stored in: config/<name>/."""
         return self.config_dir / name
 
     def _ensure_default_mission_snapshot(self) -> None:
@@ -260,6 +273,7 @@ class SettingsPage(Page):
         (default_dir / MISSION_DESCRIPTION_FILENAME).write_text("The original baseline configuration.\n", encoding="utf-8")
 
     def _other_pages(self) -> list:
+        """Every other page of the app (for their mission hooks)."""
         return [page for page in self.shell.pages if page is not self]
 
     @staticmethod
@@ -270,6 +284,7 @@ class SettingsPage(Page):
                 shutil.copy2(source_dir / filename, target_dir / filename)
 
     def _list_missions(self) -> list[str]:
+        """Folders under config/ that hold a full set of config files, Default first."""
         names = []
         if self.config_dir.is_dir():
             for entry in sorted(self.config_dir.iterdir()):
@@ -281,20 +296,24 @@ class SettingsPage(Page):
         return names
 
     def _read_mission_description_file(self, name: str) -> str:
+        """A mission's description text, or '' if it has none."""
         description_path = self._mission_dir(name) / MISSION_DESCRIPTION_FILENAME
         if description_path.is_file():
             return description_path.read_text(encoding="utf-8").strip()
         return ""
 
     def _mission_description(self, name: str) -> str:
+        """A mission's description, or a placeholder when there is none."""
         text = self._read_mission_description_file(name)
         return text if text else "(No description provided.)"
 
     def _update_mission_label(self) -> None:
+        """Show the current mission's name in the toolbar."""
         if self._mission_label is not None:
             self._mission_label.configure(text=f"Mission: {self.current_mission or ACTIVE_LABEL}")
 
     def _load_mission(self) -> None:
+        """Load Mission: offer to save the current setup first, then pick a mission and apply it."""
         save_choice = dialogs.ask_yes_no_cancel(
             self.shell.root,
             "Save current configuration?",
@@ -323,6 +342,8 @@ class SettingsPage(Page):
         self._apply_mission(choice)
 
     def _delete_missions(self) -> None:
+        """Delete Missions: pick one or more missions (never Default) and delete them after
+        confirmation."""
         names = [name for name in self._list_missions() if name != DEFAULT_MISSION]
         if not names:
             dialogs.show_info(self.shell.root, "No missions to delete", "There are no saved missions (other than Default) to delete.")
@@ -362,6 +383,8 @@ class SettingsPage(Page):
 
     def _apply_mission(self, name: str) -> None:
         # The tabs are rebuilt below, which would drop unsaved gains edits.
+        """Copy a mission's files over config/ and rebuild every tab from them (offering to save
+        unsaved gains first)."""
         if self._gains is not None and self._gains.dirty and dialogs.ask_yes_no(
             self.shell.root, "Save gains?", f"Save your changes to {self._gains.path.name} before loading '{name}'?", yes="Save", no="Discard"
         ):
@@ -386,6 +409,7 @@ class SettingsPage(Page):
 
     # --- Tab construction ---------------------------------------------------
     def _build_tabs(self) -> None:
+        """Create one tab per config file, with the Gains tab inserted before the Wrapper tab."""
         for filename in CONFIG_FILES:
             if filename == GAINS_TAB_BEFORE:
                 self._gains = GainsEditor(self._notebook, on_dirty=self._on_gains_dirty)
@@ -393,6 +417,7 @@ class SettingsPage(Page):
             self._build_file_tab(filename)
 
     def _build_file_tab(self, filename: str) -> None:
+        """Build the scrolling form for one config file and its Save button."""
         path = self.config_dir / filename
         form = _FileForm(path)
         self.forms[filename] = form
@@ -423,6 +448,7 @@ class SettingsPage(Page):
         ttk.Button(actions, text=f"Save {filename}", style="Secondary.TButton", command=lambda f=filename: self._save_file(f)).pack(side="left")
 
     def _build_exclusive_groups(self, filename: str, document: Document) -> dict[str, _ExclusiveGroup]:
+        """Map each field of this file's 'only one at a time' groups to its shared _ExclusiveGroup."""
         mapping: dict[str, _ExclusiveGroup] = {}
         for spec in EXCLUSIVE_GROUPS.get(filename, []):
             group = _ExclusiveGroup()
@@ -436,13 +462,17 @@ class SettingsPage(Page):
     # choice: opening the tab loads that controller's gains file, unless it's
     # the one already loaded (so edits survive switching tabs).
     def _on_tab_changed(self) -> None:
+        """When the Gains tab is opened, load the selected controller's gains."""
         if self._gains is not None and self._notebook.select() == str(self._gains):
             self._load_selected_gains()
 
     def _on_gains_dirty(self, dirty: bool) -> None:
+        """Add or remove the '*' on the Gains tab title."""
         self._notebook.tab(str(self._gains), text="Gains *" if dirty else "Gains")
 
     def _load_selected_gains(self) -> None:
+        """Load the gains file of the platform/controller currently chosen on the Simulator tab
+        (asking about unsaved gains edits first)."""
         form = self.forms["sim-config.yaml"]
         platform = self._platform_key_from_label(form.document, form.platform_var.get()) if form.platform_var else ""
         prefix = f"controller.{platform}."
@@ -471,12 +501,14 @@ class SettingsPage(Page):
     # to the yaml later without touching this code. Display labels come from
     # yaml_form.humanize(), never a hand-maintained name table.
     def _platform_keys(self, document: Document) -> list[str]:
+        """The platform names: the boolean keys under sim-config.yaml's platform section."""
         platform_section = self._find_child_section(document.root, "platform")
         if platform_section is None:
             return []
         return [child.key for child in platform_section.children if isinstance(child, Field) and child.value_type is ValueType.BOOL]
 
     def _current_platform_key(self, document: Document) -> str:
+        """The platform that is set to true (the first one if none is)."""
         keys = self._platform_keys(document)
         for key in keys:
             field = document.fields.get(f"platform.{key}")
@@ -485,6 +517,7 @@ class SettingsPage(Page):
         return keys[0] if keys else ""
 
     def _platform_key_from_label(self, document: Document, label: str) -> str:
+        """The platform key whose display label matches the dropdown's text."""
         keys = self._platform_keys(document)
         for key in keys:
             if humanize(key) == label:
@@ -492,12 +525,14 @@ class SettingsPage(Page):
         return keys[0] if keys else ""
 
     def _find_child_section(self, section: Section, key: str) -> Optional[Section]:
+        """The direct sub-section of section with this key, or None."""
         for child in section.children:
             if isinstance(child, Section) and child.key == key:
                 return child
         return None
 
     def _render_platform_section(self, parent: tk.Widget, section: Section, form: _FileForm, filename: str) -> None:
+        """Render the platform section as a single dropdown."""
         self._render_major_heading(parent, section)
         row = ttk.Frame(parent, style="Section.TFrame", padding=(4, 0, 0, 18))
         row.pack(fill="x")
@@ -518,6 +553,8 @@ class SettingsPage(Page):
         combo.bind("<<ComboboxSelected>>", lambda _e, f=form, fn=filename: self._on_platform_selected(f, fn))
 
     def _on_platform_selected(self, form: _FileForm, filename: str) -> None:
+        """Set the chosen platform to true and the others to false, clear every controller, and show
+        that platform's controllers."""
         key = self._platform_key_from_label(form.document, form.platform_var.get())
         for platform_key in self._platform_keys(form.document):
             form.document.set_bool(f"platform.{platform_key}", platform_key == key)
@@ -531,6 +568,8 @@ class SettingsPage(Page):
         self._populate_controller_container(form)
 
     def _render_controller_section(self, parent: tk.Widget, section: Section, form: _FileForm) -> None:
+        """Render the controller heading and a container filled with the current platform's
+        controllers."""
         self._render_major_heading(parent, section)
         form.controller_section = section
         form.controller_container = ttk.Frame(parent, style="Section.TFrame", padding=(4, 0, 0, 18))
@@ -538,6 +577,8 @@ class SettingsPage(Page):
         self._populate_controller_container(form)
 
     def _populate_controller_container(self, form: _FileForm) -> None:
+        """(Re)build the controller checkboxes for the selected platform only, as one exclusive
+        group."""
         assert form.controller_container is not None and form.controller_section is not None
         for path in [p for p in form.vars if p.startswith("controller.")]:
             form.vars.pop(path, None)
@@ -565,6 +606,7 @@ class SettingsPage(Page):
 
     # --- Generic recursive rendering (everything except platform/controller) -
     def _render_major_heading(self, parent: tk.Widget, section: Section) -> None:
+        """A top-level section title with its help text and a divider line."""
         ttk.Label(parent, text=section.title, style="MajorHeading.TLabel").pack(anchor="w", pady=(18, 0))
         if section.help:
             ttk.Label(parent, text=section.help, style="MajorHeadingNote.TLabel", wraplength=860, justify="left").pack(anchor="w", pady=(3, 0))
@@ -572,6 +614,7 @@ class SettingsPage(Page):
         divider.pack(fill="x", pady=(9, 10))
 
     def _render_node(self, parent: tk.Widget, node, filename: str, form: _FileForm, groups: dict, depth: int) -> None:
+        """Render a field, or a section heading followed by its children, recursively."""
         if isinstance(node, Field):
             self._render_field(parent, node, filename, form, groups)
         elif isinstance(node, Section):
@@ -580,6 +623,8 @@ class SettingsPage(Page):
                 self._render_node(body, child, filename, form, groups, depth + 1)
 
     def _render_section_heading(self, parent: tk.Widget, section: Section, depth: int) -> tk.Widget:
+        """Render a section's heading (major or sub, by depth) and return the indented frame for its
+        children."""
         indent = 4 + depth * 18
         if depth == 0:
             self._render_major_heading(parent, section)
@@ -592,6 +637,8 @@ class SettingsPage(Page):
         return body
 
     def _render_field(self, parent: tk.Widget, field: Field, filename: str, form: _FileForm, groups: dict) -> None:
+        """Render one setting: a checkbox for true/false, otherwise a labelled entry, with its help
+        text below."""
         row = ttk.Frame(parent, style="Section.TFrame", padding=(0, 5, 0, 5))
         row.pack(fill="x")
 
@@ -634,10 +681,12 @@ class SettingsPage(Page):
 
     # --- Change tracking / validation --------------------------------------
     def _on_field_changed(self, filename: str, path: str) -> None:
+        """Mark the file unsaved after a checkbox change."""
         self.forms[filename].dirty = True
         self._refresh_tab_title(filename)
 
     def _on_entry_changed(self, filename: str, path: str, var: tk.Variable, value_type: ValueType, entry: ttk.Widget) -> None:
+        """Outline an entry red if its text isn't valid for its type and mark the file unsaved."""
         if isinstance(entry, ttk.Entry):
             valid = is_valid_value(var.get(), value_type)
             entry.configure(style="Field.TEntry" if valid else "FieldInvalid.TEntry")
@@ -645,11 +694,13 @@ class SettingsPage(Page):
         self._refresh_tab_title(filename)
 
     def _refresh_tab_title(self, filename: str) -> None:
+        """Show or clear the '*' on a config tab's title."""
         base = TAB_LABELS.get(filename, filename)
         text = base + (" *" if self.forms[filename].dirty else "")
         self._notebook.tab(self._tab_ids[filename], text=text)
 
     def _invalid_fields(self, filename: str) -> list[str]:
+        """Paths of this file's entries whose text isn't a valid value."""
         form = self.forms[filename]
         return [
             path
@@ -658,6 +709,7 @@ class SettingsPage(Page):
         ]
 
     def _apply_vars_to_document(self, form: _FileForm) -> None:
+        """Copy every widget's value back into the parsed document."""
         for path, var in form.vars.items():
             field = form.document.fields[path]
             if field.value_type is ValueType.BOOL:
@@ -667,6 +719,8 @@ class SettingsPage(Page):
 
     # --- Save / reload ---------------------------------------------------
     def _save_file(self, filename: str) -> bool:
+        """Save one config file in place (comments kept). Refuses while any field is invalid.
+        Returns whether it saved."""
         invalid = self._invalid_fields(filename)
         if invalid:
             self._show_invalid_fields_error(filename, invalid)
@@ -681,6 +735,7 @@ class SettingsPage(Page):
         return True
 
     def _show_invalid_fields_error(self, filename: str, invalid_paths: list[str]) -> None:
+        """Tell the user which fields must be fixed before saving."""
         form = self.forms[filename]
         names = ", ".join(humanize(form.document.fields[p].key) for p in invalid_paths)
         dialogs.show_error(self.shell.root, "Invalid value", f"Fix the following field(s) in {filename} before saving:\n\n{names}")

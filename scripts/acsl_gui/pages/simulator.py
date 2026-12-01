@@ -84,6 +84,8 @@ class _ActionCard(tk.Frame):
     can be driven directly for the hover/disabled states."""
 
     def __init__(self, parent: tk.Widget, title: str, description: str, command) -> None:
+        """Build the card's title and description and make the whole card clickable with a hover
+        highlight."""
         super().__init__(
             parent,
             bg=theme.SURFACE_2,
@@ -108,23 +110,28 @@ class _ActionCard(tk.Frame):
             widget.bind("<Leave>", self._on_leave)
 
     def _on_click(self, _event: Optional[tk.Event] = None) -> None:
+        """Run the card's command, unless the card is disabled."""
         if self._enabled:
             self._command()
 
     def _on_enter(self, _event: Optional[tk.Event] = None) -> None:
+        """Highlight the card while hovered (enabled cards only)."""
         if self._enabled:
             self._paint(theme.BORDER)
 
     def _on_leave(self, _event: Optional[tk.Event] = None) -> None:
+        """Remove the hover highlight."""
         if self._enabled:
             self._paint(theme.SURFACE_2)
 
     def _paint(self, bg: str) -> None:
+        """Set the background of the card and its labels together."""
         self.configure(bg=bg)
         self.title_label.configure(bg=bg)
         self.desc_label.configure(bg=bg)
 
     def set_enabled(self, enabled: bool, *, accent_when_enabled: bool = False) -> None:
+        """Enable or disable the card; accent_when_enabled draws the title red (used for Quit)."""
         self._enabled = enabled
         self.configure(cursor="hand2" if enabled else "arrow")
         if not enabled:
@@ -135,10 +142,12 @@ class _ActionCard(tk.Frame):
 
 
 class SimulatorPage(Page):
+    """The Simulator page: Build / Clean / Run / Run Wrapper / Quit cards above a live console."""
     key = "simulator"
     label = "Simulator"
 
     def __init__(self, shell, repo_dir: Path) -> None:
+        """Remember the build folder and wrapper script; widgets are created in build()."""
         super().__init__(shell)
         self.repo_dir = repo_dir
         self.build_dir = repo_dir / "build"
@@ -149,6 +158,7 @@ class SimulatorPage(Page):
 
     # --- Page interface ---------------------------------------------------
     def build(self, parent: ttk.Frame) -> tk.Widget:
+        """Create the action cards and the console, all idle."""
         root = ttk.Frame(parent, style="App.TFrame")
 
         ttk.Label(root, text="SIMULATOR", style="Eyebrow.TLabel").pack(anchor="w")
@@ -177,6 +187,7 @@ class SimulatorPage(Page):
         return root
 
     def has_unsaved_changes(self) -> bool:
+        """True while a build, clean, run or wrapper is in progress (closing would interrupt it)."""
         return self._active_kind is not None
 
     STOP_WAIT_SECONDS = 10.0   # the wrapper gives its runs 5 s to stop before killing them
@@ -190,11 +201,14 @@ class SimulatorPage(Page):
                 self._console.send_signal()
 
     def _append_console(self, text: str) -> None:
+        """Write a status line to the console."""
         if self._console is not None:
             self._console.write(text)
 
     # --- Button state machine ------------------------------------------------
     def _set_busy(self, kind: Optional[str]) -> None:
+        """Enable/disable the cards for what's running (kind), or re-enable everything when kind is
+        None."""
         self._active_kind = kind
         idle = kind is None
         self._cards["build"].set_enabled(idle)
@@ -207,6 +221,7 @@ class SimulatorPage(Page):
 
     # --- Build ---------------------------------------------------------------
     def _on_build(self) -> None:
+        """Build card: run cmake .. then make -j<cores> in build/."""
         if self._active_kind is not None:
             return
         if not self.build_dir.is_dir():
@@ -221,6 +236,7 @@ class SimulatorPage(Page):
         self._console.run_steps(steps, self.build_dir, self._on_build_exit)
 
     def _on_build_exit(self, returncode: int) -> None:
+        """Report whether the build succeeded and go back to idle."""
         self._set_busy(None)
         if returncode == 0:
             self._append_console("\nBuild finished successfully.\n")
@@ -231,6 +247,8 @@ class SimulatorPage(Page):
 
     # --- Clean ---------------------------------------------------------------
     def _on_clean(self) -> None:
+        """Clean card: after confirmation, delete everything in build/ except .gitignore and
+        .gitkeep."""
         if self._active_kind is not None:
             return
         if not self.build_dir.is_dir():
@@ -266,6 +284,7 @@ class SimulatorPage(Page):
 
     # --- Run / Quit -----------------------------------------------------
     def _on_run(self) -> None:
+        """Run card: launch build/acsl_sim (it must have been built)."""
         if self._active_kind is not None:
             return
         executable = self.build_dir / "acsl_sim"
@@ -277,12 +296,14 @@ class SimulatorPage(Page):
         self._console.start(["./acsl_sim"], self.build_dir, self._on_run_exit)
 
     def _on_run_exit(self, returncode: int) -> None:
+        """Report the simulator's exit code and go back to idle."""
         self._set_busy(None)
         self._append_console(f"\nSimulator exited (code {returncode}).\n")
         self.shell.set_status("Simulator stopped.")
 
     # --- Wrapper ---------------------------------------------------------
     def _on_wrapper(self) -> None:
+        """Run Wrapper card: launch scripts/wrapper.py with this GUI's Python."""
         if self._active_kind is not None:
             return
         if not self.wrapper_script.is_file():
@@ -295,12 +316,15 @@ class SimulatorPage(Page):
         self._console.start([sys.executable, str(self.wrapper_script)], self.repo_dir, self._on_wrapper_exit)
 
     def _on_wrapper_exit(self, returncode: int) -> None:
+        """Report the wrapper's exit code and go back to idle."""
         self._set_busy(None)
         self._append_console(f"\nWrapper exited (code {returncode}).\n")
         self.shell.set_status("Wrapper stopped.")
 
     # --- Quit (Run or Run Wrapper) -----------------------------------------
     def _on_quit(self) -> None:
+        """Quit card: send Ctrl+C (SIGINT) to the running simulator or wrapper so it shuts down
+        cleanly."""
         if self._active_kind not in ("run", "wrapper"):
             return
         target = "wrapper" if self._active_kind == "wrapper" else "simulator"

@@ -116,6 +116,7 @@ class ComponentInstallError(InstallerError):
     """Records the failed component and components completed beforehand."""
 
     def __init__(self, component: str, completed: list[str], cause: Exception) -> None:
+        """Keep the failed component, a copy of what completed before it, and the underlying error."""
         self.component = component
         self.completed = completed.copy()
         self.cause = cause
@@ -128,8 +129,8 @@ def build_jobs() -> int:
     return max(1, (os.cpu_count() or 1) - 2)
 
 
-# Check whether a given executable is available on PATH.
 def command_exists(command: str) -> bool:
+    """Check whether a given executable is available on PATH."""
     return shutil.which(command) is not None
 
 
@@ -138,8 +139,8 @@ def run(command: list[str], *, cwd: Optional[Path] = None, check: bool = True) -
     return subprocess.run(command, cwd=str(cwd) if cwd else None, check=check, text=True)
 
 
-# Thin wrapper around `apt install -y` that no-ops on an empty package list.
 def apt_install(packages: list[str]) -> None:
+    """Thin wrapper around apt install -y that no-ops on an empty package list."""
     if packages:
         run(["apt", "install", "-y", *packages])
 
@@ -159,6 +160,8 @@ def ensure_ignored_directory(directory: Path) -> None:
 
 # --- Host environment detection ------------------------------------------
 def ubuntu_version() -> Optional[str]:
+    """The Ubuntu VERSION_ID from /etc/os-release (e.g. '22.04'), or None on anything that isn't
+    Ubuntu."""
     os_release = Path("/etc/os-release")
     if not os_release.is_file():
         return None
@@ -171,15 +174,17 @@ def ubuntu_version() -> Optional[str]:
 
 
 def is_wsl() -> bool:
+    """True when running under Windows Subsystem for Linux."""
     return bool(os.environ.get("WSL_DISTRO_NAME")) or "microsoft" in platform.release().lower()
 
 
-# Map the detected Ubuntu release to its matching ROS 2 distribution name.
 def ros_distribution() -> Optional[str]:
+    """Map the detected Ubuntu release to its matching ROS 2 distribution name."""
     return ROS_BY_UBUNTU.get(ubuntu_version())
 
 
 def ros_is_installed(distribution: str) -> bool:
+    """True if this ROS 2 distribution's setup.bash exists under /opt/ros."""
     return Path(f"/opt/ros/{distribution}/setup.bash").is_file()
 
 
@@ -191,8 +196,8 @@ def invoking_user_home() -> Path:
     return Path.home()
 
 
-# Parse the installed CMake version from `cmake --version`, if present.
 def cmake_version() -> Optional[tuple[int, int, int]]:
+    """Parse the installed CMake version from cmake --version, if present."""
     if not command_exists("cmake"):
         return None
     result = subprocess.run(["cmake", "--version"], stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True, check=False)
@@ -208,12 +213,15 @@ def cmake_version() -> Optional[tuple[int, int, int]]:
 
 
 def cmake_is_sufficient() -> bool:
+    """True if the installed CMake is at least MINIMUM_CMAKE_VERSION."""
     version = cmake_version()
     return version is not None and version >= MINIMUM_CMAKE_VERSION
 
 
 # --- Pre-flight validation -------------------------------------------------
 def validate_environment() -> None:
+    """Refuse to run unless the installer has root, is started from scripts/, the host is a
+    supported Ubuntu and apt exists."""
     if os.geteuid() != 0:
         raise InstallerError("Administrator privileges are required.\n\nRun:\n\nsudo python3 installer.py")
     if Path.cwd().name != EXPECTED_DIR_NAME:
@@ -236,19 +244,21 @@ def ensure_gui_dependencies() -> None:
         raise InstallerError("python3-tk was installed but Tkinter remains unavailable.\n\nOpen a new terminal and run the installer again.")
 
 
-# Read a text file as UTF-8, normalizing CRLF line endings.
 def read_text_file(path: Path, label: str) -> str:
+    """Read a text file as UTF-8, normalizing CRLF line endings."""
     if not path.is_file():
         raise InstallerError(f"{label} file was not found:\n\n{path}")
     return path.read_text(encoding="utf-8", errors="replace").replace("\r\n", "\n")
 
 
 def license_text() -> str:
+    """The repository's LICENSE text."""
     return read_text_file(REPO_DIR / "LICENSE", "License")
 
 
 # --- Package/dependency presence checks -------------------------------------
 def pkg_config_exists(package: str) -> bool:
+    """True if pkg-config knows this package (False if pkg-config itself is missing)."""
     if not command_exists("pkg-config"):
         return False
     return subprocess.run(["pkg-config", "--exists", package], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, check=False).returncode == 0
@@ -263,12 +273,13 @@ def dpkg_package_installed(package: str) -> bool:
 
 
 def any_glob_exists(pattern: str) -> bool:
+    """True if any absolute path matches this glob pattern."""
     return any(Path("/").glob(pattern.lstrip("/")))
 
 
-# Represents a single installable prerequisite shown in the picker/check UI.
 @dataclass
 class InstallItem:
+    """Represents a single installable prerequisite shown in the picker/check UI."""
     name: str
     description: str
     check: Callable[[], bool]
@@ -277,8 +288,8 @@ class InstallItem:
     installed: Optional[bool] = None
     selected: bool = False
 
-    # Re-run the presence check and default the selection to "not installed".
     def refresh(self) -> bool:
+        """Re-run the presence check and pre-select the item only if it isn't installed."""
         self.installed = bool(self.check())
         self.selected = not self.installed
         return self.installed
@@ -325,8 +336,8 @@ class InstallerUI:
     PICKER_NAME_MAX_CHARS = 31
     PICKER_DESCRIPTION_MAX_CHARS = 38
 
-    # Build the (initially hidden) main window and show the starting screen.
     def __init__(self) -> None:
+        """Build the (initially hidden) main window and show the starting screen."""
         self.root = tk.Tk()
         self.root.withdraw()
         self.root.title(f"{APP_TITLE} — Installer")
@@ -351,15 +362,15 @@ class InstallerUI:
         self._show_starting_screen()
         self.root.deiconify()
 
-    # Reposition the window to the center of the primary screen.
     def _center_window(self) -> None:
+        """Reposition the window to the center of the primary screen."""
         self.root.update_idletasks()
         x = max(0, (self.root.winfo_screenwidth() - self.WINDOW_WIDTH) // 2)
         y = max(0, (self.root.winfo_screenheight() - self.WINDOW_HEIGHT) // 2)
         self.root.geometry(f"{self.WINDOW_WIDTH}x{self.WINDOW_HEIGHT}+{x}+{y}")
 
-    # Define the ttk theme/colors/fonts used across every screen.
     def _setup_styles(self) -> None:
+        """Define the ttk theme/colors/fonts used across every screen."""
         style = ttk.Style(self.root)
         if "clam" in style.theme_names():
             style.theme_use("clam")
@@ -379,8 +390,8 @@ class InstallerUI:
         style.configure("Red.Horizontal.TProgressbar", troughcolor=self.FIELD, background=self.RED, bordercolor=self.FIELD, lightcolor=self.RED, darkcolor=self.RED)
         style.configure("Green.Horizontal.TProgressbar", troughcolor=self.FIELD, background=self.GREEN, bordercolor=self.FIELD, lightcolor=self.GREEN, darkcolor=self.GREEN)
 
-    # Load an image file as a PhotoImage, downscaling it to fit max_width.
     def _load_photo(self, path: Path, max_width: int) -> Optional[tk.PhotoImage]:
+        """Load an image file as a PhotoImage, downscaling it to fit max_width."""
         if not path.is_file():
             return None
         try:
@@ -393,11 +404,12 @@ class InstallerUI:
         return image
 
     def _load_logo(self) -> Optional[tk.PhotoImage]:
+        """Load the ACSL logo (at most 700 px wide) for the header."""
         self._logo_image = self._load_photo(LOGO_PATH, max_width=700)
         return self._logo_image
 
-    # Decode every frame of the progress GIF up front so playback is smooth.
     def _precache_progress_gif(self) -> None:
+        """Decode every frame of the progress GIF up front so playback is smooth."""
         if not PROGRESS_GIF_PATH.is_file():
             return
         frames: list[tk.PhotoImage] = []
@@ -414,8 +426,8 @@ class InstallerUI:
             index += 1
         self._gif_frames = frames
 
-    # Assemble the fixed outer layout: header/logo, content card, footer.
     def _build_window(self) -> None:
+        """Assemble the fixed outer layout: header/logo, content card, footer."""
         outer = ttk.Frame(self.root, style="App.TFrame", padding=(34, 26, 34, 22))
         outer.pack(fill="both", expand=True)
         header = ttk.Frame(outer, style="App.TFrame")
@@ -434,8 +446,8 @@ class InstallerUI:
         tk.Label(footer, textvariable=self.status_var, bg=self.BG, fg=self.MUTED, font=("DejaVu Sans", 9)).pack(side="left")
         tk.Label(footer, text=f"ACSL • Ubuntu {ubuntu_version() or 'unknown'}", bg=self.BG, fg=self.DIM, font=("DejaVu Sans", 9)).pack(side="right")
 
-    # Cancel any pending animation callback for the progress GIF.
     def _stop_gif(self) -> None:
+        """Cancel any pending animation callback for the progress GIF."""
         if self._gif_after_id is not None:
             try:
                 self.root.after_cancel(self._gif_after_id)
@@ -444,8 +456,8 @@ class InstallerUI:
         self._gif_after_id = None
         self._gif_label = None
 
-    # Reset the content card so the next screen can be built from scratch.
     def _clear_card(self) -> None:
+        """Reset the content card so the next screen can be built from scratch."""
         self._stop_gif()
         self._template_progress = None
         self._template_status = None
@@ -455,13 +467,13 @@ class InstallerUI:
         for child in self.card.winfo_children():
             child.destroy()
 
-    # Record that the window was closed so callers can treat it as a cancel.
     def _exit(self) -> None:
+        """Record that the window was closed so callers can treat it as a cancel."""
         self._exit_requested = True
         self.root.quit()
 
-    # Render the small eyebrow/title/description header used on every screen.
     def _heading(self, eyebrow: str, title: str, description: str = "") -> None:
+        """Render the small eyebrow/title/description header used on every screen."""
         ttk.Label(self.card, text=eyebrow.upper(), style="Eyebrow.TLabel").pack(anchor="w")
         ttk.Label(self.card, text=title, style="Title.TLabel").pack(anchor="w", pady=(6, 0))
         if description:
@@ -469,15 +481,15 @@ class InstallerUI:
             body.pack(anchor="w", fill="x", pady=(8, 18))
             body.bind("<Configure>", lambda event: body.configure(wraplength=max(event.width - 8, 400)))
 
-    # Build a read-only scrollable text box (used for license/summary panels).
     def _scroll_text(self, content: str, height: int = 22) -> scrolledtext.ScrolledText:
+        """Build a read-only scrollable text box (used for license/summary panels)."""
         text = scrolledtext.ScrolledText(self.card, wrap="word", height=height, font=("DejaVu Sans", 10), background=self.FIELD, foreground=self.TEXT, insertbackground=self.TEXT, selectbackground="#8f2526", relief="flat", borderwidth=0, padx=16, pady=14)
         text.insert("1.0", content)
         text.configure(state="disabled")
         return text
 
-    # Display the initial "starting up" placeholder screen.
     def _show_starting_screen(self) -> None:
+        """Display the initial "starting up" placeholder screen."""
         self._clear_card()
         self.status_var.set("Starting installer")
         self._heading("Starting installer", "Preparing the ACSL installation workflow", "Loading the installer interface and preparing required local resources.")
@@ -485,9 +497,9 @@ class InstallerUI:
         self.root.update_idletasks()
         self.root.update()
 
-    # Reusable "work in progress" screen template: heading + progress bar +
-    # status label + media area + action row, shared by all long-running steps.
     def begin_work_screen(self, eyebrow: str, title: str, description: str, status: str, determinate: bool = False) -> None:
+        """Reusable "work in progress" screen template: heading + progress bar + status label +
+        media area + action row, shared by all long-running steps."""
         self._clear_card()
         self.status_var.set(status)
         self._heading(eyebrow, title, description)
@@ -505,8 +517,8 @@ class InstallerUI:
         self.root.update_idletasks()
         self.root.update()
 
-    # Update the status label/progress percentage on the current work screen.
     def set_work_status(self, status: str, percent: Optional[int] = None) -> None:
+        """Update the status label/progress percentage on the current work screen."""
         self.status_var.set(status)
         if self._template_status is not None:
             self._template_status.configure(text=status)
@@ -515,8 +527,8 @@ class InstallerUI:
         self.root.update_idletasks()
         self.root.update()
 
-    # Advance the progress GIF by one frame and schedule the next tick.
     def _animate_gif(self, frame_index: int = 0) -> None:
+        """Advance the progress GIF by one frame and schedule the next tick."""
         if self._gif_label is None or not self._gif_frames:
             return
         try:
@@ -527,8 +539,8 @@ class InstallerUI:
             return
         self._gif_after_id = self.root.after(self.GIF_INTERVAL_MS, self._animate_gif, (frame_index + 1) % len(self._gif_frames))
 
-    # Show the animated GIF (or a text fallback) in the work screen's media area.
     def show_template_animation(self) -> None:
+        """Show the animated GIF (or a text fallback) in the work screen's media area."""
         if self._template_media is None:
             return
         for child in self._template_media.winfo_children():
@@ -547,6 +559,7 @@ class InstallerUI:
         completed: Queue[tuple[Optional[BaseException], Optional[object]]] = Queue(maxsize=1)
 
         def worker() -> None:
+            """Run the task on the background thread and hand back its error, if any."""
             try:
                 task()
                 completed.put((None, None))
@@ -570,9 +583,9 @@ class InstallerUI:
                 raise error.with_traceback(traceback_obj)  # type: ignore[arg-type]
             return
 
-    # Transition the current work screen into its "complete" state and wait
-    # for the user to press Continue; returns False if the window was closed.
     def finish_work_screen(self, message: str, continue_label: str = "Continue") -> bool:
+        """Transition the current work screen into its "complete" state and wait for the user to
+        press Continue; returns False if the window was closed."""
         if self._template_media is None or self._template_actions is None:
             raise InstallerError("The installer screen template has not been initialized.")
         self._stop_gif()
@@ -594,6 +607,7 @@ class InstallerUI:
         result = {"continue": False}
 
         def continue_action() -> None:
+            """Continue button: proceed and close the prompt."""
             result["continue"] = True
             self.root.quit()
 
@@ -602,8 +616,8 @@ class InstallerUI:
         self.root.mainloop()
         return result["continue"] and not self._exit_requested
 
-    # Render the grid of prerequisite-name tiles used during the check phase.
     def show_check_grid(self, items: list[InstallItem]) -> None:
+        """Render the grid of prerequisite-name tiles used during the check phase."""
         if self._template_media is None:
             return
         for child in self._template_media.winfo_children():
@@ -620,8 +634,8 @@ class InstallerUI:
         self.root.update_idletasks()
         self.root.update()
 
-    # Color a single check-grid tile green (found) or red (missing).
     def mark_check_result(self, item: InstallItem, installed: bool) -> None:
+        """Color a single check-grid tile green (found) or red (missing)."""
         cell = self._check_cells.get(item.name)
         if cell is None:
             return
@@ -632,8 +646,8 @@ class InstallerUI:
         self.root.update_idletasks()
         self.root.update()
 
-    # Show the prerequisite-check summary and wait for the user to continue.
     def pause_after_check_screen(self, items: list[InstallItem]) -> bool:
+        """Show the prerequisite-check summary and wait for the user to continue."""
         if self._template_actions is None:
             raise InstallerError("The prerequisite-check template has not been initialized.")
         self.status_var.set("Prerequisite check complete")
@@ -649,6 +663,7 @@ class InstallerUI:
         result = {"continue": False}
 
         def continue_action() -> None:
+            """Continue button: proceed and close the prompt."""
             result["continue"] = True
             self.root.quit()
 
@@ -657,9 +672,9 @@ class InstallerUI:
         self.root.mainloop()
         return result["continue"] and not self._exit_requested
 
-    # Show the welcome/administrator-access notice and license agreement;
-    # returns True only if the user checks "I accept" and clicks Agree.
     def welcome_and_license(self, license_content: str) -> bool:
+        """Show the welcome/administrator-access notice and license agreement; returns True only if
+        the user checks "I accept" and clicks Agree."""
         self._clear_card()
         self.status_var.set("Review the license agreement")
         result = {"accepted": False}
@@ -676,6 +691,7 @@ class InstallerUI:
         accept_button: Optional[ttk.Button] = None
 
         def update_accept_button() -> None:
+            """Enable the Agree and continue button only while 'I accept' is checked."""
             if accept_button is not None:
                 accept_button.configure(state="normal" if agreed.get() else "disabled")
 
@@ -684,10 +700,12 @@ class InstallerUI:
         actions.pack(fill="x", pady=(18, 0))
 
         def decline() -> None:
+            """Decline and exit button: reject the license and close the prompt."""
             result["accepted"] = False
             self.root.quit()
 
         def accept() -> None:
+            """Agree and continue button: accept the license and close the prompt."""
             result["accepted"] = True
             self.root.quit()
 
@@ -700,8 +718,8 @@ class InstallerUI:
         self.root.protocol("WM_DELETE_WINDOW", self._exit)
         return result["accepted"] and not self._exit_requested
 
-    # Ask whether to run `apt update && apt upgrade -y` before installation.
     def update_prompt(self) -> bool:
+        """Ask whether to run apt update && apt upgrade -y before installation."""
         self._clear_card()
         self.status_var.set("Ubuntu package update recommendation")
         result = {"approved": False}
@@ -716,10 +734,12 @@ class InstallerUI:
         actions.pack(fill="x", side="bottom", pady=(26, 0))
 
         def skip() -> None:
+            """Skip for now button: don't update Ubuntu packages and close the prompt."""
             result["approved"] = False
             self.root.quit()
 
         def approve() -> None:
+            """Update packages button: run apt update and upgrade and close the prompt."""
             result["approved"] = True
             self.root.quit()
 
@@ -730,9 +750,9 @@ class InstallerUI:
         self.root.protocol("WM_DELETE_WINDOW", self._exit)
         return result["approved"] and not self._exit_requested
 
-    # Interactive tile grid for choosing which prerequisites to install;
-    # returns the selected items, or None if the user exits without choosing.
     def package_selection_screen(self, items: list[InstallItem]) -> Optional[list[InstallItem]]:
+        """Interactive tile grid for choosing which prerequisites to install; returns the selected
+        items, or None if the user exits without choosing."""
         self._clear_card()
         self.status_var.set("Select prerequisites")
         result: dict[str, Optional[list[InstallItem]]] = {"selected": None}
@@ -748,8 +768,8 @@ class InstallerUI:
         detail_labels: dict[str, tk.Label] = {}
         state_labels: dict[str, tk.Label] = {}
 
-        # Apply selected/unselected styling to one tile's widgets.
         def paint_tile(item: InstallItem) -> None:
+            """Apply selected/unselected styling to one tile's widgets."""
             selected = selected_vars[item.name].get()
             tile, name = tiles[item.name], name_labels[item.name]
             detail, state = detail_labels[item.name], state_labels[item.name]
@@ -764,8 +784,8 @@ class InstallerUI:
                 detail.configure(bg=self.SURFACE, fg=self.MUTED)
                 state.configure(bg=self.SURFACE, fg=self.DIM, text="Installed" if item.installed else "Available")
 
-        # Flip a tile's selection state when clicked.
         def toggle_item(item: InstallItem) -> None:
+            """Flip a tile's selection state when clicked."""
             selected_vars[item.name].set(not selected_vars[item.name].get())
             paint_tile(item)
 
@@ -799,10 +819,13 @@ class InstallerUI:
         tk.Label(bottom, text="Press Continue to review and install the pre-requisites.", bg=self.SURFACE, fg=self.MUTED, font=("DejaVu Sans", 10), anchor="w").pack(side="left")
 
         def exit_selection() -> None:
+            """Exit button: cancel the selection and close the prompt."""
             result["selected"] = None
             self.root.quit()
 
         def continue_action() -> None:
+            """Continue button: store each tile's choice, return the selected items and close the
+            screen."""
             for item in items:
                 item.selected = selected_vars[item.name].get()
             result["selected"] = [item for item in items if item.selected]
@@ -815,8 +838,8 @@ class InstallerUI:
         self.root.protocol("WM_DELETE_WINDOW", self._exit)
         return result["selected"]
 
-    # Show the final list of selected prerequisites before installing them.
     def install_review_screen(self, selected: list[InstallItem]) -> bool:
+        """Show the final list of selected prerequisites before installing them."""
         self._clear_card()
         self.status_var.set("Review installation plan")
         result = {"start": False}
@@ -829,10 +852,12 @@ class InstallerUI:
         tk.Label(actions, text="Press Start installation to continue.", bg=self.SURFACE, fg=self.MUTED, font=("DejaVu Sans", 10), anchor="w").pack(side="left")
 
         def cancel() -> None:
+            """Exit button: don't install and close the prompt."""
             result["start"] = False
             self.root.quit()
 
         def start() -> None:
+            """Start installation button: begin installing and close the prompt."""
             result["start"] = True
             self.root.quit()
 
@@ -900,10 +925,12 @@ class InstallerUI:
         actions.pack(fill="x", side="bottom", pady=(30, 0))
 
         def skip() -> None:
+            """Not now button: don't compile Project Chrono now and close the prompt."""
             result["build"] = False
             self.root.quit()
 
         def build() -> None:
+            """Go ahead and compile button: compile Project Chrono and close the prompt."""
             result["build"] = True
             self.root.quit()
 
@@ -986,10 +1013,12 @@ class InstallerUI:
         actions.pack(fill="x", side="bottom", pady=(30, 0))
 
         def skip() -> None:
+            """Skip rebuild button: keep the existing workspace build and close the prompt."""
             result["rebuild"] = False
             self.root.quit()
 
         def rebuild() -> None:
+            """Clean and rebuild button: clean and rebuild the workspace and close the prompt."""
             result["rebuild"] = True
             self.root.quit()
 
@@ -1013,8 +1042,8 @@ class InstallerUI:
 
         return result["rebuild"] and not self._exit_requested
 
-    # Inform the user that a supported ROS 2 distribution was already found.
     def ros_detected_screen(self, distribution: str) -> bool:
+        """Inform the user that a supported ROS 2 distribution was already found."""
         self._clear_card()
         self.status_var.set("ROS 2 detected")
         result = {"continue": False}
@@ -1026,6 +1055,7 @@ class InstallerUI:
         actions.pack(fill="x", side="bottom", pady=(30, 0))
 
         def continue_action() -> None:
+            """Continue button: proceed and close the prompt."""
             result["continue"] = True
             self.root.quit()
 
@@ -1034,8 +1064,8 @@ class InstallerUI:
         self.root.mainloop()
         return result["continue"] and not self._exit_requested
 
-    # Ask whether to install ROS 2 base and dev tools for the detected release.
     def ros_install_prompt(self, distribution: str) -> bool:
+        """Ask whether to install ROS 2 base and dev tools for the detected release."""
         self._clear_card()
         self.status_var.set("ROS 2 installation")
         result = {"install": False}
@@ -1047,10 +1077,12 @@ class InstallerUI:
         actions.pack(fill="x", side="bottom", pady=(30, 0))
 
         def skip() -> None:
+            """Skip ROS 2 button: don't install ROS 2 and close the prompt."""
             result["install"] = False
             self.root.quit()
 
         def install() -> None:
+            """Install ROS 2 button: install ROS 2 and close the prompt."""
             result["install"] = True
             self.root.quit()
 
@@ -1061,8 +1093,8 @@ class InstallerUI:
         self.root.protocol("WM_DELETE_WINDOW", self._exit)
         return result["install"] and not self._exit_requested
 
-    # Ask whether to append the ROS 2 environment source line to .bashrc.
     def ros_bashrc_prompt(self, distribution: str, bashrc: Path) -> bool:
+        """Ask whether to append the ROS 2 environment source line to .bashrc."""
         self._clear_card()
         self.status_var.set("ROS 2 shell setup")
         result = {"add": False}
@@ -1076,10 +1108,12 @@ class InstallerUI:
         actions.pack(fill="x", side="bottom", pady=(30, 0))
 
         def skip() -> None:
+            """Not now button: leave .bashrc unchanged and close the prompt."""
             result["add"] = False
             self.root.quit()
 
         def add() -> None:
+            """Add to .bashrc button: add the ROS 2 source line to .bashrc and close the prompt."""
             result["add"] = True
             self.root.quit()
 
@@ -1090,8 +1124,8 @@ class InstallerUI:
         self.root.protocol("WM_DELETE_WINDOW", self._exit)
         return result["add"] and not self._exit_requested
 
-    # Final ROS 2 summary screen showing install/bashrc outcome.
     def ros_complete_screen(self, distribution: str, bashrc_added: bool, bashrc_present: bool) -> bool:
+        """Final ROS 2 summary screen showing install/bashrc outcome."""
         self._clear_card()
         self.status_var.set("ROS 2 complete")
         result = {"continue": False}
@@ -1112,6 +1146,7 @@ class InstallerUI:
         actions.pack(fill="x", side="bottom", pady=(30, 0))
 
         def continue_action() -> None:
+            """Continue button: proceed and close the prompt."""
             result["continue"] = True
             self.root.quit()
 
@@ -1120,9 +1155,9 @@ class InstallerUI:
         self.root.mainloop()
         return result["continue"] and not self._exit_requested
 
-    # Terminal failure screen: shows which component failed and what
-    # completed successfully before the failure occurred.
     def error_screen(self, component: str, completed: list[str], error: Exception) -> None:
+        """Terminal failure screen: shows which component failed and what completed successfully
+        before the failure occurred."""
         self._clear_card()
         self.status_var.set("Installation failed")
         self._heading("Installation failed", f"{component} could not be installed", "The installer stopped before running later components.")
@@ -1142,8 +1177,8 @@ class InstallerUI:
         self.root.protocol("WM_DELETE_WINDOW", self.root.quit)
         self.root.mainloop()
 
-    # Tear down the Tk window, ignoring errors if it is already gone.
     def close(self) -> None:
+        """Tear down the Tk window, ignoring errors if it is already gone."""
         self._stop_gif()
         try:
             if self.root.winfo_exists():
@@ -1156,14 +1191,17 @@ class InstallerUI:
 # Most of these simply apt-install a package; a few build bundled
 # third-party source under libraries/third-party instead.
 def install_thrust() -> None:
+    """Install Thrust (apt)."""
     apt_install(["libthrust-dev"])
 
 
 def install_python3() -> None:
+    """Install Python 3 (apt)."""
     apt_install(["python3"])
 
 
 def install_pip3() -> None:
+    """Install pip for Python 3 (apt)."""
     apt_install(["python3-pip"])
 
 
@@ -1171,16 +1209,20 @@ def install_pip3() -> None:
 # numpy/pymoo are checked for and pip-installed into that user's site
 # packages ("pip install --user"), never system-wide.
 def _as_invoking_user(command: list[str]) -> list[str]:
+    """Wrap a command so it runs as the user who invoked sudo (unchanged when not under sudo)."""
     username = os.environ.get("SUDO_USER")
     return ["sudo", "-u", username, "-H", *command] if username else command
 
 
 def ga_python_packages_installed() -> bool:
+    """True if the invoking user's Python can import numpy and pymoo."""
     result = subprocess.run(_as_invoking_user(["python3", "-c", "import numpy, pymoo"]), capture_output=True)
     return result.returncode == 0
 
 
 def install_ga_python_packages() -> None:
+    """pip-install numpy and pymoo into the invoking user's ~/.local (retrying with --break-system-
+    packages where Ubuntu 24.04 requires it)."""
     command = _as_invoking_user(["pip3", "install", "--user", "numpy", "pymoo"])
     result = subprocess.run(command, text=True, capture_output=True)
     if result.returncode != 0 and "externally-managed-environment" in (result.stdout + result.stderr):
@@ -1194,16 +1236,18 @@ def install_ga_python_packages() -> None:
 
 
 def install_gcc() -> None:
+    """Install GCC and the build tools (apt build-essential)."""
     apt_install(["build-essential"])
 
 
 def install_clang() -> None:
+    """Install Clang (apt)."""
     apt_install(["clang"])
 
 
-# Build CMake from the bundled source instead of relying on the apt version,
-# since Ubuntu's packaged CMake may be older than MINIMUM_CMAKE_VERSION.
 def install_cmake() -> None:
+    """Build CMake from the bundled source instead of relying on the apt version, since Ubuntu's
+    packaged CMake may be older than MINIMUM_CMAKE_VERSION."""
     apt_install(["openssl", "libssl-dev", "pkg-config"])
     source = REPO_DIR / "libraries" / "third-party" / "CMake"
     if not source.is_dir():
@@ -1216,20 +1260,24 @@ def install_cmake() -> None:
 
 
 def install_eigen3() -> None:
+    """Install the Eigen 3 headers (apt)."""
     apt_install(["libeigen3-dev"])
 
 
-# Standalone Asio headers: the ACSL flightstack's UDP driver includes <asio.hpp>, and SIL builds the flightstack on this PC.
 def install_asio() -> None:
+    """Standalone Asio headers: the ACSL flightstack's UDP driver includes <asio.hpp>, and SIL
+    builds the flightstack on this PC."""
     apt_install(["libasio-dev"])
 
 
 def install_irrlicht() -> None:
+    """Install Irrlicht 1.8 and its headers/docs (apt)."""
     apt_install(["libirrlicht1.8", "libirrlicht-dev", "libirrlicht-doc"])
 
 
 # Blaze and GLM are header-only libraries: just copy the headers into place.
 def install_blaze() -> None:
+    """Copy the bundled Blaze headers into /usr/local/include/blaze."""
     source = REPO_DIR / "libraries" / "third-party" / "blaze" / "blaze"
     if not source.is_dir():
         raise InstallerError(f"Blaze source directory was not found:\n\n{source}")
@@ -1238,6 +1286,7 @@ def install_blaze() -> None:
 
 
 def install_boost() -> None:
+    """Build and install the bundled Boost source with b2."""
     source = REPO_DIR / "libraries" / "third-party" / "boost"
     if not source.is_dir():
         raise InstallerError(f"Boost source directory was not found:\n\n{source}")
@@ -1248,6 +1297,7 @@ def install_boost() -> None:
 
 
 def install_glm() -> None:
+    """Copy the bundled GLM headers into /usr/local/include/glm."""
     source = REPO_DIR / "libraries" / "third-party" / "glm-0.9.9.8" / "glm"
     if not source.is_dir():
         raise InstallerError(f"GLM source directory was not found:\n\n{source}")
@@ -1270,11 +1320,13 @@ def build_and_install(source: Path, build: Path, cmake_command: list[str]) -> No
 
 
 def install_glfw() -> None:
+    """Build and install the bundled GLFW 3.3.8."""
     source = REPO_DIR / "libraries" / "third-party" / "glfw-3.3.8"
     build_and_install(source, source / "temp", ["cmake", ".."])
 
 
 def install_glew() -> None:
+    """Build and install the bundled GLEW 2.1.0 (removing the generated glew.pc afterwards)."""
     source = REPO_DIR / "libraries" / "third-party" / "glew-2.1.0"
     build_and_install(source, source / "temp", ["cmake", "../build/cmake"])
     glew_pc = source / "glew.pc"
@@ -1283,6 +1335,7 @@ def install_glew() -> None:
 
 
 def install_opengl() -> None:
+    """Install the OpenGL/GLU/GLUT and X11 development packages (apt)."""
     apt_install([
         "libglu1-mesa-dev",
         "freeglut3-dev",
@@ -1301,12 +1354,14 @@ def install_opengl() -> None:
 
 
 def install_opencascade() -> None:
+    """Install OpenCASCADE's apt dependencies, then build and install the bundled OpenCASCADE 7.4.0."""
     apt_install(["libtool", "autoconf", "automake", "gfortran", "gdebi", "gcc-multilib", "libxi-dev", "libxmu-dev", "libxmu-headers", "libx11-dev", "mesa-common-dev", "libglu1-mesa-dev", "libfontconfig1-dev", "libfreetype6", "libfreetype6-dev", "tcl", "tcl-dev", "tk", "tk-dev"])
     source = REPO_DIR / "libraries" / "third-party" / "opencascade-7.4.0"
     build_and_install(source, source / "build", ["cmake", ".."])
 
 
 def install_librealsense() -> None:
+    """Build and install the bundled librealsense 2.53.1 (RSUSB backend) and its udev rules."""
     apt_install(["libusb-1.0-0-dev", "libglfw3-dev", "libgl1-mesa-dev", "libglu1-mesa-dev", "libssl-dev"])
     source = REPO_DIR / "libraries" / "third-party" / "librealsense-2.53.1"
     build_and_install(source, source / "build", ["cmake", "..", "-DFORCE_RSUSB_BACKEND=true", "-DCMAKE_BUILD_TYPE=release"])
@@ -1339,9 +1394,9 @@ VSG_CMAKE_CONFIGS = {
 }
 
 
-# Create (and .gitignore) the local cache directories used to clone and
-# build VSG sources, keeping generated content out of version control.
 def ensure_vsg_cache_directory() -> Path:
+    """Create (and .gitignore) the local cache directories used to clone and build VSG sources,
+    keeping generated content out of version control."""
     cache_root = SCRIPT_DIR / "cache"
     cache_root.mkdir(parents=True, exist_ok=True)
     root_ignore = cache_root / ".gitignore"
@@ -1356,8 +1411,8 @@ def ensure_vsg_cache_directory() -> Path:
     return VSG_CACHE_DIR
 
 
-# Locate an installed VSG package's CMake config file below /usr/local.
 def vsg_config_path(package: str) -> Optional[Path]:
+    """Locate an installed VSG package's CMake config file below /usr/local."""
     config_name = VSG_CMAKE_CONFIGS[package]
     candidates: list[Path] = []
     for library_root in (VSG_INSTALL_PREFIX / "lib", VSG_INSTALL_PREFIX / "lib64"):
@@ -1366,13 +1421,14 @@ def vsg_config_path(package: str) -> Optional[Path]:
 
 
 def vsg_is_installed() -> bool:
+    """True if every VSG package's CMake config is installed under /usr/local."""
     return all(vsg_config_path(package) is not None for package in VSG_CMAKE_CONFIGS)
 
 
-# Remove any previously installed VSG-named files/directories below
-# /usr/local before reinstalling, without touching unrelated software
-# (e.g. Assimp, which other packages may depend on, is left alone).
 def remove_old_vsg_installation() -> None:
+    """Remove any previously installed VSG-named files/directories below /usr/local before
+    reinstalling, without touching unrelated software (e.g. Assimp, which other packages may
+    depend on, is left alone)."""
     exact_names = {"vsg", "vsgXchange", "vsgImGui", "vsgExamples", "VulkanSceneGraph"}
     for root in (
         VSG_INSTALL_PREFIX / "bin",
@@ -1399,8 +1455,8 @@ def remove_old_vsg_installation() -> None:
                 child.unlink(missing_ok=True)
 
 
-# Shallow-clone a pinned VSG_REPOSITORIES tag, replacing any prior checkout.
 def clone_vsg_source(name: str, destination: Path) -> None:
+    """Shallow-clone a pinned VSG_REPOSITORIES tag, replacing any prior checkout."""
     repository, tag = VSG_REPOSITORIES[name]
     if destination.exists():
         shutil.rmtree(destination)
@@ -1437,10 +1493,10 @@ def cmake_build_install(source: Path, build: Path, options: list[str]) -> None:
         ])
 
 
-# Orchestrate the full VSG stack: apt dependencies, then clone/build/install
-# assimp, vsg, vsgXchange, vsgImGui, and vsgExamples in that dependency order,
-# verifying each CMake config lands under /usr/local before moving on.
 def install_vulkanscenegraph() -> None:
+    """Orchestrate the full VSG stack: apt dependencies, then clone/build/install assimp, vsg,
+    vsgXchange, vsgImGui, and vsgExamples in that dependency order, verifying each CMake config
+    lands under /usr/local before moving on."""
     apt_install([
         "git", "ninja-build", "libvulkan-dev", "vulkan-tools",
         "mesa-vulkan-drivers", "glslang-tools", "glslc", "libshaderc-dev",
@@ -1574,9 +1630,9 @@ def add_ros_to_bashrc(distribution: str) -> tuple[Path, bool]:
 
 
 # --- Prerequisite catalog and orchestration --------------------------------
-# The full list of InstallItem entries shown in the check/selection screens,
-# each pairing a presence check with its installer function.
 def make_install_items() -> list[InstallItem]:
+    """The full list of InstallItem entries shown in the check/selection screens, each pairing a
+    presence check with its installer function."""
     return [
         InstallItem("Thrust", "Parallel CUDA headers", lambda: dpkg_package_installed("thrust") or dpkg_package_installed("libthrust-dev"), install_thrust, "Ubuntu package"),
         InstallItem("Python 3", "Python runtime", lambda: command_exists("python3"), install_python3, "Ubuntu package"),
@@ -1600,15 +1656,15 @@ def make_install_items() -> list[InstallItem]:
     ]
 
 
-# Run `apt update && apt upgrade -y` on its own animated work screen.
 def update_system(ui: InstallerUI) -> None:
+    """Run apt update && apt upgrade -y on its own animated work screen."""
     ui.begin_work_screen("System update", "Updating Ubuntu packages", "Refreshing package metadata and applying available package updates.", "Updating")
     ui.show_template_animation()
     ui.run_background_task(lambda: (run(["apt", "update"]), run(["apt", "upgrade", "-y"])))
 
 
-# Run each item's presence check, updating the check grid live as it goes.
 def check_prerequisites(ui: InstallerUI, items: list[InstallItem]) -> bool:
+    """Run each item's presence check, updating the check grid live as it goes."""
     total = len(items)
     ui.begin_work_screen("Environment check", "Checking prerequisites", "Scanning the ACSL and Project Chrono development environment.", "Checking", determinate=True)
     ui.show_check_grid(items)
@@ -1621,9 +1677,9 @@ def check_prerequisites(ui: InstallerUI, items: list[InstallItem]) -> bool:
     return ui.pause_after_check_screen(items)
 
 
-# Run the installer function for each selected item in order, stopping and
-# raising ComponentInstallError (with the completed list so far) on failure.
 def install_selected_prerequisites(ui: InstallerUI, selected: list[InstallItem]) -> bool:
+    """Run the installer function for each selected item in order, stopping and raising
+    ComponentInstallError (with the completed list so far) on failure."""
     installable = [item for item in selected if item.install is not None]
     deferred = [item for item in selected if item.install is None]
     if not installable:
@@ -1963,11 +2019,10 @@ def configure_ros2(ui: InstallerUI) -> bool:
 
 
 # --- Top-level installation flow ---------------------------------------
-# Drives every screen in sequence: license, update, prerequisites, ROS 2,
-# chrono-ros-messages, Project Chrono configuration, and final build.
-# Each step returns False (or None) to signal the user backed out/exited,
-# which unwinds execute_installation immediately.
 def execute_installation(ui: InstallerUI) -> None:
+    """Drive every screen in sequence: license, update, prerequisites, ROS 2, chrono-ros-messages,
+    Project Chrono configuration and final build. A step returning False (or None) means the user
+    backed out or exited, which ends the flow immediately."""
     if not ui.welcome_and_license(license_text()):
         return
     if ui.update_prompt():
@@ -2003,10 +2058,10 @@ def execute_installation(ui: InstallerUI) -> None:
     build_project_chrono_ui(ui)
 
 
-# Entry point: validates the host, builds the UI, runs the installation
-# flow, and maps every known exception type to an appropriate exit path
-# (a GUI error screen when the window exists, otherwise a stderr message).
 def main() -> int:
+    """Entry point: validate the host, build the UI, run the installation flow, and map every known
+    exception to an exit path (a GUI error screen when the window exists, otherwise a stderr
+    message)."""
     ui: Optional[InstallerUI] = None
     try:
         print("Starting installer", flush=True)

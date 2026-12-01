@@ -1538,6 +1538,9 @@ void simbridge::EverRun()
         this->WaitForFlightstack();
     }
 
+    // Announce the trajectory length; the GA reads this line to know how long a full flight is
+    _message_::SIMULATOR_INFO("[SIMBRG]: TRAJECTORY TMAX [s]:", this->m_trj->GetTmax());
+
     // If you are in developer mode, you do not update the control input for the system
     if (this->developer_mode)
     {
