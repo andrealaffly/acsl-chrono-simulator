@@ -65,6 +65,8 @@ from pathlib import Path
 from tkinter import ttk
 from typing import Any, Callable, Optional
 
+from ga.gains_format import format_gains   # python-modules/ is on sys.path (scripts/gui.py)
+
 from . import dialogs, theme
 from .widgets import Chip, ScrollableFrame
 
@@ -98,20 +100,6 @@ def parse_number(text: str, like: Any) -> Optional[float]:
     if not math.isfinite(value):
         return None
     return int(value) if isinstance(like, int) and value.is_integer() else value
-
-
-def to_json(value: Any, depth: int = 0) -> str:
-    """The JSON written on Save: matrix rows (and any other list of numbers) on one line, everything
-    else two-space indented, close to how the gains files are written by hand."""
-    pad, inner = "  " * depth, "  " * (depth + 1)
-    if isinstance(value, dict):
-        items = [f"{inner}{json.dumps(key)}: {to_json(item, depth + 1)}" for key, item in value.items()]
-        return "{\n" + ",\n".join(items) + f"\n{pad}}}" if items else "{}"
-    if isinstance(value, list) and any(isinstance(item, (list, dict)) for item in value):
-        return "[\n" + ",\n".join(f"{inner}{to_json(item, depth + 1)}" for item in value) + f"\n{pad}]"
-    if isinstance(value, list):
-        return "[" + ", ".join(to_json(item) for item in value) + "]"
-    return json.dumps(value)
 
 
 def is_matrix_entry(value: Any) -> bool:
@@ -476,7 +464,8 @@ class GainsEditor(ttk.Frame):
         if self._invalid:
             dialogs.show_error(self.winfo_toplevel(), "Invalid gains", f"{len(self._invalid)} field(s) aren't valid numbers (shown in red). Fix them before saving.")
             return False
-        self.path.write_text(to_json(self._data) + "\n")
+        # Same formatter as the GA (python-modules/ga/gains_format.py), so both write files that look hand-written
+        self.path.write_text(format_gains(self._data))
         self.dirty = False
         self._on_dirty(False)
         self._update_note()

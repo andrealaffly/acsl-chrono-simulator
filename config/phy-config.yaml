@@ -51,13 +51,13 @@ solver:
   # Solver iteration settings - Maximum solver iterations per timestep. 
   # Depending on CPU architecture, you might have to increase this if
   # you repeatedly encounter nan values in the states.
-  MaxIterations: 150
+  MaxIterations: 100
   
   # Warm start option — speeds up convergence by using previous solutions
   EnableWarmStart: true
 
   # Size of each iteration step
-  StepSize: 5e-3
+  StepSize: 1e-3
 
   # Set to true to maintain soft real-time pacing for every simulation tick.
   # This feature is strongly recommended to be swithed off unless necessary.

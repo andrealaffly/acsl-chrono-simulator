@@ -66,19 +66,26 @@
 #     In "full" mode the Cholesky diagonal is in log space (so it stays
 #     positive, which keeps L L^T positive-definite) and the off-diagonal
 #     terms are plain values, as in the pychrono GA tuner.
+#
+#     ROUNDING
+#     Every value a gene writes into the JSON is rounded to 6 significant
+#     digits (gains_format.round_sig), so tuned files read like hand-written
+#     ones (17.9385, not 17.938471029384756). Untuned values are left exactly
+#     as they were. The rounded value is the one the simulator runs with and
+#     the one history.csv records.
 ###############################################################################
 
 from __future__ import annotations
 
 import copy
 import fnmatch
-import json
 import math
 from dataclasses import dataclass
 from typing import Any, Callable
 
 import numpy as np
 
+from .gains_format import format_gains, round_sig
 from .utils import get_dotted, set_dotted
 
 # Every mode, with the description shown by --list and in the GUI.
@@ -233,7 +240,7 @@ def _build_block(baseline: dict, selection: Selection) -> _Block:
             """The scalar a gene stands for (sign kept from the baseline; integer entries rounded)."""
             value = signs[0] * math.exp(genes[0])
             if not isinstance(reference, int):
-                return value
+                return round_sig(value)
             # Integer entries (horizons, iteration counts) stay nonzero
             # integers: round, and never round down to 0.
             return int(round(value)) or int(signs[0])
@@ -247,8 +254,8 @@ def _build_block(baseline: dict, selection: Selection) -> _Block:
         # scaling_coef is always positive here (_matrix_modes requires it).
         signs, x0, lower, upper = _log_genes([float(reference["scaling_coef"])], span)
         return _Block([f"{path}.scaling_coef"], x0, lower, upper,
-                      lambda data, g: get_dotted(data, path).update(scaling_coef=math.exp(g[0])),
-                      lambda g: [math.exp(g[0])])
+                      lambda data, g: get_dotted(data, path).update(scaling_coef=round_sig(math.exp(g[0]))),
+                      lambda g: [round_sig(math.exp(g[0]))])
 
     # --- the matrix modes ---------------------------------------------------
     matrix = _as_matrix(reference["matrix"])
@@ -268,7 +275,7 @@ def _build_block(baseline: dict, selection: Selection) -> _Block:
 
         def cell_values(genes: np.ndarray) -> list[float]:
             """The tuned values of the chosen cells, one per gene."""
-            return [sign * math.exp(gene) for sign, gene in zip(signs, genes)]
+            return [round_sig(sign * math.exp(gene)) for sign, gene in zip(signs, genes)]
 
         def apply_cells(data: dict, genes: np.ndarray) -> None:
             """Write the tuned cells into a copy of the baseline matrix."""
@@ -310,7 +317,9 @@ def _build_block(baseline: dict, selection: Selection) -> _Block:
         for cell, value in zip(cells, factor_values(genes)):
             lower_factor[cell] = value
         values = lower_factor @ lower_factor.T
-        write(data, 0.5 * (values + values.T))   # symmetrize away rounding noise
+        values = 0.5 * (values + values.T)       # symmetrize away rounding noise
+        # Round each element for a readable file; the result stays exactly symmetric
+        write(data, np.array([[round_sig(float(value)) for value in row] for row in values]))
 
     return _Block(names, x0, lower, upper, apply_full, factor_values)
 
@@ -381,5 +390,6 @@ class GainsCodec:
 def dumps(data: dict) -> bytes:
     """The exact bytes written for a candidate. Each run copies the gains it
     read into its log folder, and that copy is compared byte for byte with
-    these, so this formatting must stay deterministic."""
-    return (json.dumps(data, indent=2) + "\n").encode("utf-8")
+    these, so this formatting must stay deterministic (format_gains is a pure
+    function of the data)."""
+    return format_gains(data).encode("utf-8")
