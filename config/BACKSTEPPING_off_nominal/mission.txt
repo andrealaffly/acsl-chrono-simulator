@@ -1,0 +1,1 @@
+Duy's off-nominal backstepping experiment (B prime): same as BACKSTEPPING_nominal, plus a square-wave efficiency on motor 1 (0.30 low / 0.80 high, 7 Hz) from 14.8 s to 30.8 s. Physics StepSize 1e-3 and MaxIterations 100 to match his runs.

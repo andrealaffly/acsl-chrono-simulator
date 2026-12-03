@@ -1,0 +1,1 @@
+Duy's nominal backstepping experiment: quadm, backstepping_geometric, aggressive figure-eight (aggressive_figure_eight1p0), chassis drag on, no motor disturbance. Physics StepSize 1e-3 and MaxIterations 100 to match his runs.

@@ -38,6 +38,7 @@
 #include "sim-bridge.hpp"
 #include <thread>       // For std::this_thread::sleep_for in the HIL / SIL wait gate
 #include <limits>       // For std::numeric_limits (render throttle bypass in the wait gate)
+#include <cmath>        // For std::floor / std::isfinite in the motor disturbance
 
 namespace _acsl_
 {
@@ -126,10 +127,30 @@ void simbridge::ConfigureSimulatorFromConfig()
     // ------------------------------------------------------------------------
     // STEP 4.2 – Extract the motor disturbance properties
     // ------------------------------------------------------------------------
-    this->motor_disturbance.reduce_efficiency = config_file["motor_disturbances"]["reduce_efficiency"].as_bool();
-    this->motor_disturbance.affected_motor = config_file["motor_disturbances"]["affected_motor"].as_int();
-    this->motor_disturbance.time_of_disturbance = static_cast<double>(config_file["motor_disturbances"]["time_of_disturbance"].as_float());
-    this->motor_disturbance.total_efficiency = static_cast<double>(config_file["motor_disturbances"]["total_efficiency"].as_float());
+    const auto& md_cfg       = config_file["motor_disturbances"];
+    const auto& constant_cfg = md_cfg["constant"];
+    const auto& dither_cfg   = md_cfg["dither"];
+    auto& md = this->motor_disturbance;
+
+    md.reduce_efficiency = md_cfg["reduce_efficiency"].as_bool();
+    md.affected_motor    = md_cfg["affected_motor"].as_int();
+
+    md.constant_enabled    = constant_cfg["enabled"].as_bool();
+    md.time_of_disturbance = static_cast<double>(constant_cfg["time_of_disturbance"].as_float());
+    md.total_efficiency    = static_cast<double>(constant_cfg["total_efficiency"].as_float());
+
+    md.dither_enabled         = dither_cfg["enabled"].as_bool();
+    md.dither_start_time      = static_cast<double>(dither_cfg["start_time"].as_float());
+    md.dither_end_time        = static_cast<double>(dither_cfg["end_time"].as_float());
+    md.dither_low_efficiency  = static_cast<double>(dither_cfg["low_efficiency"].as_float());
+    md.dither_high_efficiency = static_cast<double>(dither_cfg["high_efficiency"].as_float());
+    md.dither_frequency_hz    = static_cast<double>(dither_cfg["frequency_hz"].as_float());
+
+    // Resolve the active type once: constant takes priority over dither
+    if      (!md.reduce_efficiency) { md.type = motor_disturbance_type::NONE; }
+    else if (md.constant_enabled)   { md.type = motor_disturbance_type::CONSTANT; }
+    else if (md.dither_enabled)     { md.type = motor_disturbance_type::DITHER; }
+    else                            { md.type = motor_disturbance_type::NONE; }
 
     // Rigid-body mode applies thrust and moments at the COM, so there are no individual motors to degrade
     if (this->treat_as_rigid_body && this->motor_disturbance.reduce_efficiency) {
@@ -418,17 +439,38 @@ void simbridge::ConfigureSimulatorFromConfig()
         }
     }
 
-    // A motor disturbance must target an existing motor and use an efficiency in [0, 1]
+    // A motor disturbance must target an existing motor and use efficiencies in [0, 1]
     if (this->motor_disturbance.reduce_efficiency) {
-        const int motor = this->motor_disturbance.affected_motor;
+        const auto& md = this->motor_disturbance;
+        const auto in_unit_range = [](double v) { return std::isfinite(v) && v >= 0.0 && v <= 1.0; };
+
         const int n_motors = this->m_uav->GetPropCount();
-        if (motor < 1 || motor > n_motors) {
-            _message_::SIMULATOR_ERROR("[SIMBRG]: MOTOR DISTURBANCE affected_motor = " + std::to_string(motor)
+        if (md.affected_motor < 1 || md.affected_motor > n_motors) {
+            _message_::SIMULATOR_ERROR("[SIMBRG]: MOTOR DISTURBANCE affected_motor = " + std::to_string(md.affected_motor)
                                        + " BUT THIS PLATFORM HAS MOTORS 1-" + std::to_string(n_motors));
         }
-        const double eff = this->motor_disturbance.total_efficiency;
-        if (!std::isfinite(eff) || eff < 0.0 || eff > 1.0) {
-            _message_::SIMULATOR_ERROR("[SIMBRG]: MOTOR DISTURBANCE total_efficiency MUST BE BETWEEN 0 AND 1, GOT " + std::to_string(eff));
+        if (!md.constant_enabled && !md.dither_enabled) {
+            _message_::SIMULATOR_ERROR("[SIMBRG]: MOTOR DISTURBANCE IS ON BUT NEITHER constant NOR dither IS ENABLED");
+        }
+        if (md.constant_enabled && md.dither_enabled) {
+            _message_::SIMULATOR_WARNING("[SIMBRG]: BOTH constant AND dither MOTOR DISTURBANCES ARE ENABLED; APPLYING constant ONLY");
+        }
+
+        if (md.type == motor_disturbance_type::CONSTANT && !in_unit_range(md.total_efficiency)) {
+            _message_::SIMULATOR_ERROR("[SIMBRG]: MOTOR DISTURBANCE total_efficiency MUST BE BETWEEN 0 AND 1, GOT "
+                                       + std::to_string(md.total_efficiency));
+        }
+        if (md.type == motor_disturbance_type::DITHER) {
+            if (!in_unit_range(md.dither_low_efficiency) || !in_unit_range(md.dither_high_efficiency)) {
+                _message_::SIMULATOR_ERROR("[SIMBRG]: MOTOR DISTURBANCE dither low_efficiency AND high_efficiency MUST BE BETWEEN 0 AND 1");
+            }
+            if (!(md.dither_frequency_hz > 0.0)) {
+                _message_::SIMULATOR_ERROR("[SIMBRG]: MOTOR DISTURBANCE dither frequency_hz MUST BE POSITIVE, GOT "
+                                           + std::to_string(md.dither_frequency_hz));
+            }
+            if (!(md.dither_end_time > md.dither_start_time)) {
+                _message_::SIMULATOR_ERROR("[SIMBRG]: MOTOR DISTURBANCE dither end_time MUST BE AFTER start_time");
+            }
         }
     }
 
@@ -454,6 +496,8 @@ void simbridge::ConfigureSimulatorFromConfig()
     _message_::SIMULATOR_INFO("[SIMBRG]:  - SIMULATION HARD DEBUG STOP: "   + ::_shared_::_conversions_::bool2string(sim_debug_stop));
     _message_::SIMULATOR_INFO("[SIMBRG]:  - SIMULATION STOP TIME (s): "     + std::to_string(sim_stop_time));
     _message_::SIMULATOR_INFO("[SIMBRG]:  - TREAT UAV AS RIGID BODY: "      + ::_shared_::_conversions_::bool2string(treat_as_rigid_body));
+    const char* md_type_name[] = {"NONE", "CONSTANT", "DITHER"};   // Same order as motor_disturbance_type
+    _message_::SIMULATOR_INFO("[SIMBRG]:  - MOTOR DISTURBANCE: "            + std::string(md_type_name[static_cast<int>(motor_disturbance.type)]));
 
 }
 
@@ -725,29 +769,27 @@ void simbridge::UpdateVisualizationSystem()
 // Purpose:
 //   Dispatches the control law’s thrust commands to the simulated UAV by mapping
 //   controller outputs to individual propulsors based on the current propulsion layout.
-//   If configured, applies a motor efficiency disturbance to the selected motor
-//   after the specified disturbance time.
+//   If configured, scales the affected motor's normalized command by a motor
+//   disturbance efficiency (constant or dither, see MotorEfficiencyAt).
 //
 // Workflow:
 //   1. If the body is to be treated as a rigid body, send the control inputs
 //      directly at the vehicle center of mass.
 //   2. Otherwise, query the UAV for the number of propulsors currently configured.
 //   3. Read controller thrust commands t1...t8 once into local variables.
-//   4. If motor-efficiency disturbance is enabled, check whether the disturbance
-//      activation time has been reached.
-//   5. If the disturbance is active, scale the affected motor's normalized command
-//      by the configured total efficiency factor (thrust follows the motor curve).
-//   6. Dispatch the final thrust commands to the UAV using the existing actuator
+//   4. If a motor disturbance is active, scale the affected motor's normalized
+//      command by MotorEfficiencyAt(t) (thrust follows the motor curve).
+//   5. Dispatch the final thrust commands to the UAV using the existing actuator
 //      mapping logic for 1–8 propulsors.
-//   7. If the requested number of propulsors is outside the supported range,
+//   6. If the requested number of propulsors is outside the supported range,
 //      raise a simulator error with a descriptive message.
 //
 // Notes:
 //   - Supports single-rotor, multi-rotor, and unconventional 1–8 actuator layouts.
 //   - Controller interface is assumed to expose get_t1()…get_t8() accessors.
-//   - total_efficiency is treated as a multiplier, e.g. 0.5 means the affected
-//     motor will produce 50% of the commanded thrust after disturbance activation.
-//   - If disturbance is disabled, the function behaves exactly as before.
+//   - The efficiency scales the normalized command, not thrust: 0.5 keeps ~32-38%
+//     of the thrust because thrust is a nonlinear function of the command.
+//   - If the disturbance is disabled, the function behaves exactly as before.
 // =====================================================================================================================
 void simbridge::UpdateControlAction() {
 
@@ -782,32 +824,17 @@ void simbridge::UpdateControlAction() {
     double t8 = m_ctrl->get_t8();
 
     // ------------------------------------------------------------------------
-    // STEP 4 – If motor disturbance logic is enabled, check whether the
-    //          disturbance activation time has been reached.
+    // STEP 4 – Apply the motor disturbance (if any) to the affected motor's
+    //          normalized command. affected_motor was validated at load time.
     // ------------------------------------------------------------------------
-    if (this->motor_disturbance.reduce_efficiency) {
-
-        // --------------------------------------------------------------------
-        // STEP 5 – If the disturbance time has been reached, scale the normalized
-        //          command of the selected motor by the configured efficiency
-        //          (thrust follows the nonlinear motor curve, so it drops by more).
-        // --------------------------------------------------------------------
-        if (this->m_sys.GetPhysicsSystem().GetChTime() >= this->motor_disturbance.time_of_disturbance) {
-
-            int motor = this->motor_disturbance.affected_motor;
-            if      (motor == 1) { t1 *= this->motor_disturbance.total_efficiency; }
-            else if (motor == 2) { t2 *= this->motor_disturbance.total_efficiency; }
-            else if (motor == 3) { t3 *= this->motor_disturbance.total_efficiency; }
-            else if (motor == 4) { t4 *= this->motor_disturbance.total_efficiency; }
-            else if (motor == 5) { t5 *= this->motor_disturbance.total_efficiency; }
-            else if (motor == 6) { t6 *= this->motor_disturbance.total_efficiency; }
-            else if (motor == 7) { t7 *= this->motor_disturbance.total_efficiency; }
-            else if (motor == 8) { t8 *= this->motor_disturbance.total_efficiency; }
-        }
+    if (this->motor_disturbance.type != motor_disturbance_type::NONE) {
+        double* const commands[8] = {&t1, &t2, &t3, &t4, &t5, &t6, &t7, &t8};
+        *commands[this->motor_disturbance.affected_motor - 1]
+            *= MotorEfficiencyAt(this->m_sys.GetPhysicsSystem().GetChTime());
     }
 
     // ------------------------------------------------------------------------
-    // STEP 6 – Dispatch the final thrust commands using the existing actuator
+    // STEP 5 – Dispatch the final thrust commands using the existing actuator
     //          mapping logic based on the current propulsion layout.
     // ------------------------------------------------------------------------
     switch (propCount) {
@@ -879,6 +906,37 @@ void simbridge::UpdateControlAction() {
             _message_::SIMULATOR_ERROR("[SIMBRG]: ONLY 1-8 ACTUATORS SUPPORTED. YOU HAVE "
                                        "ASKED FOR SOMETHING I CANNOT GIVE YOU - GIRI");
             break;
+    }
+}
+
+// =====================================================================================================================
+// MotorEfficiencyAt()
+//
+// Purpose:
+//   Returns the efficiency factor applied to the affected motor's normalized command at
+//   simulation time t. 1.0 means no disturbance.
+//
+// Notes:
+//   - constant : total_efficiency from time_of_disturbance onward.
+//   - dither   : square wave from start_time to end_time (inclusive). Each period starts at
+//                low_efficiency for half a period, then high_efficiency for the other half.
+// =====================================================================================================================
+double simbridge::MotorEfficiencyAt(double t) const {
+    const auto& md = this->motor_disturbance;
+    switch (md.type) {
+        case motor_disturbance_type::CONSTANT:
+            return (t >= md.time_of_disturbance) ? md.total_efficiency : 1.0;
+
+        case motor_disturbance_type::DITHER: {
+            if (t < md.dither_start_time || t > md.dither_end_time) { return 1.0; }
+            const double cycles = md.dither_frequency_hz * (t - md.dither_start_time);
+            const bool high_half_cycle = (static_cast<long long>(std::floor(2.0 * cycles)) % 2) != 0;
+            return high_half_cycle ? md.dither_high_efficiency : md.dither_low_efficiency;
+        }
+
+        case motor_disturbance_type::NONE:
+        default:
+            return 1.0;
     }
 }
 

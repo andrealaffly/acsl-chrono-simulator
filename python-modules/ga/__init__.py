@@ -80,6 +80,7 @@
 #       session.py     one session from start to finish; exit codes
 #       context.py     repo paths, the active platform/controller, GA config
 #       gains_codec.py gains JSON <-> gene vector
+#       gains_format.py how gains files are written (shared with the GUI)
 #       optimizer.py   pymoo ask/tell wrapper (NSGA-II, DE, GA)
 #       sim_runner.py  launches and watches simulator runs
 #       gains_store.py snapshot / lock / restore of the active gains file

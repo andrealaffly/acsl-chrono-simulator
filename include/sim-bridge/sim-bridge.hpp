@@ -164,6 +164,11 @@ private:
     void UpdateControlAction();
 
     // ------------------------------------------------------------------------
+    // Function: Efficiency factor applied to the affected motor at time t
+    // ------------------------------------------------------------------------
+    double MotorEfficiencyAt(double t) const;
+
+    // ------------------------------------------------------------------------
     // Function: HIL / SIL control. Sends time + state + reference to the
     //           flightstack, blocks for the 8 motor thrusts, applies them.
     // ------------------------------------------------------------------------
@@ -231,13 +236,28 @@ private:
                                         //    treat the uav as a rigid body
     
     // ------------------------------------------------------------------------
-    // Struct to store the motor disturbance parameters
+    // Motor disturbance parameters. The active type is resolved once when the
+    // config is read, so the per-step cost is a single switch.
     // ------------------------------------------------------------------------
-    struct motor_distrubance_parameters {
-        bool reduce_efficiency;
-        int affected_motor;
-        double time_of_disturbance;
-        double total_efficiency;
+    enum class motor_disturbance_type { NONE, CONSTANT, DITHER };
+
+    struct motor_disturbance_parameters {
+        bool reduce_efficiency{};                                  // Master switch
+        int affected_motor{};                                      // Motor number (1-based)
+        motor_disturbance_type type{motor_disturbance_type::NONE}; // Resolved from the flags below
+
+        // Constant
+        bool constant_enabled{};
+        double time_of_disturbance{};
+        double total_efficiency{};
+
+        // Dither (square wave)
+        bool dither_enabled{};
+        double dither_start_time{};
+        double dither_end_time{};
+        double dither_low_efficiency{};
+        double dither_high_efficiency{};
+        double dither_frequency_hz{};
     } motor_disturbance;
 
     // ------------------------------------------------------------------------

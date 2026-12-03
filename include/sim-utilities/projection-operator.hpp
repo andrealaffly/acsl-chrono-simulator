@@ -333,6 +333,73 @@ inline MatrixProjectionOutput<Derived1> projectionMatrix(
 }
 } // namespace _ellipsoid_
 
+namespace _column_ball_
+{
+
+/*
+  Matrix convex projection from Eqs. (25)--(29) of "Constrained Robust Adaptive
+  Backstepping Control with Applications to Autonomous Multi-Rotor UAVs".
+
+  The paper defines the matrix operator column-by-column.  In particular, the
+  columns must not be stacked and projected as one vector.  Here each H_j is the
+  ball convex function
+
+      H_j(theta_j) = (theta_j^T theta_j - x_max) / epsilon.
+
+  mu_step(y) is one only outside B_mu(0), as in Eq. (27).
+*/
+template <typename Derived1, typename Derived2, typename Derived3>
+inline MatrixProjectionOutput<Derived1> projectionMatrixColumnsBall(
+  const Eigen::MatrixBase<Derived1>& matrix,
+  const Eigen::MatrixBase<Derived2>& matrix_d,
+  const Eigen::MatrixBase<Derived3>& y,
+  const double mu,
+  const double x_max,
+  const double epsilon)
+{
+  constexpr int Rows1 = Eigen::internal::traits<Derived1>::RowsAtCompileTime;
+  constexpr int Cols1 = Eigen::internal::traits<Derived1>::ColsAtCompileTime;
+  constexpr int Rows2 = Eigen::internal::traits<Derived2>::RowsAtCompileTime;
+  constexpr int Cols2 = Eigen::internal::traits<Derived2>::ColsAtCompileTime;
+
+  static_assert(Rows1 == Rows2 && Cols1 == Cols2,
+                "The estimate and unprojected update must have the same dimensions.");
+  static_assert(Derived3::ColsAtCompileTime == 1, "The projection gate must be a column vector.");
+
+  if (mu < 0.0) {
+    throw std::invalid_argument("The robust projection radius mu must be nonnegative.");
+  }
+  if (x_max < 0.0 || epsilon <= 0.0) {
+    throw std::invalid_argument("The ball projection requires x_max >= 0 and epsilon > 0.");
+  }
+
+  MatrixProjectionOutput<Derived1> output{matrix_d, false};
+  const bool mu_step = y.norm() > mu;
+
+  if (!mu_step) {
+    return output;
+  }
+
+  for (int j = 0; j < Cols1; ++j) {
+    const Eigen::Matrix<double, Rows1, 1> theta_j = matrix.col(j);
+    const Eigen::Matrix<double, Rows1, 1> theta_d_j = matrix_d.col(j);
+    const auto convex_output = _ball_::convexFunction<Rows1>(theta_j, x_max, epsilon);
+    const Eigen::Matrix<double, 1, Rows1>& gradient = convex_output.dh_dx_jacobian;
+    const double outward_rate = (gradient * theta_d_j)(0, 0);
+
+    if (convex_output.h_function > 0.0 && outward_rate > 0.0) {
+      const double gradient_norm_squared = gradient.squaredNorm();
+      output.projected_matrix.col(j) = theta_d_j
+        - convex_output.h_function * gradient.transpose() * outward_rate / gradient_norm_squared;
+      output.projection_operator_activated = true;
+    }
+  }
+
+  return output;
+}
+
+} // namespace _column_ball_
+
 } // namespace _projection_operator_
 
 } // namespace _shared_

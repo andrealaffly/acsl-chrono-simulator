@@ -138,7 +138,7 @@ origin:
 # ============================================================================
 aerodynamics:
   # Set to true to enable the chassis drag aerodynamics
-  chassis_drag: false
+  chassis_drag: true
   
   # Set to true to enable the wing aerodynamics (if present)
   wing_aero: false
@@ -149,20 +149,35 @@ aerodynamics:
 # ============================================================================
 # UAV Motor Disturbances
 # IMPORTANT: Please make sure the motor numbering is the right one to turn off.
+#            Only one disturbance type is applied. If both are enabled,
+#            constant is used.
 # ============================================================================
 motor_disturbances:
   # Set to true if motor disturbances are to be applied.
-  reduce_efficiency: false
+  reduce_efficiency: true
 
   # Set the motor number here.
   affected_motor: 1
 
-  # Set the time at which you want the reduced efficieny to take place
-  time_of_disturbance: 40.0
+  # Constant loss of efficiency from time_of_disturbance until the end of the flight.
+  constant:
+    enabled: false
+    # Set the time at which you want the reduced efficiency to take place
+    time_of_disturbance: 40.0
+    # Scales the affected motor's normalized command (1.0 = unchanged, 0.0 = off). Thrust is a nonlinear
+    # function of the command, so the thrust lost is larger than this factor (e.g., 0.5 keeps ~32-38% thrust)
+    total_efficiency: 0.8
 
-  # Scales the affected motor's normalized command (1.0 = unchanged, 0.0 = off). Thrust is a nonlinear
-  # function of the command, so the thrust lost is larger than this factor (e.g., 0.5 keeps ~32-38% thrust)
-  total_efficiency: 0.8
+  # Square-wave loss of efficiency from start_time to end_time (both inclusive). Each period starts at
+  # low_efficiency for half a period, then switches to high_efficiency for the other half. Both
+  # efficiencies scale the normalized command, like total_efficiency above.
+  dither:
+    enabled: true
+    start_time: 14.8
+    end_time: 30.8
+    low_efficiency: 0.30
+    high_efficiency: 0.80
+    frequency_hz: 7.0
 
 # ============================================================================
 # UAV Controller Selection
@@ -186,8 +201,9 @@ controller:
     mrac_omega: false
     mrac_geometric: false
     mrac_geometric_na_ebci: false
-    nmpc: true
+    nmpc: false
     nmpc_hybrid: false
+    backstepping_geometric: true
   x8:
     mrac_omega: false
     mrac_geometric: false
@@ -216,7 +232,7 @@ poly:
   # Set to true to use the segmented minimum-jerk polynomial trajectory module
   enabled: true
   # Type in the trajectory filename that needs to be imported
-  filename: bean_trajectory_modified0p8
+  filename: aggressive_figure_eight1p0
   # Type in the filetype of the trajectory filename that needs to be imported
   filetype: json
 

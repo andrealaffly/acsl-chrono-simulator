@@ -87,6 +87,7 @@
 #include "nmpc-hybrid-quadm.hpp"
 #include "mrac-omega-x8.hpp"
 #include "mrac-geometric-x8.hpp"
+#include "backstepping-geometric-quadm.hpp"
 
 namespace _acsl_
 {
@@ -165,6 +166,7 @@ struct controllers
         bool mrac_geometric_na_ebci{};  // MRAC geometric with non-adaptive ebci controller for QUADM
         bool nmpc{};                    // NMPC controller for QUADM
         bool nmpc_hybrid{};             // NMPC + hybrid MRAC controller for QUADM
+        bool backstepping_geometric{};  // Backstepping geometric controller for QUADM
     } quadm;
     
     // -------------------------------------------------------------------------
@@ -203,6 +205,7 @@ struct controllers
             {"quadm", "nmpc_hybrid", quadm.nmpc_hybrid},
             {"x8", "mrac_omega", x8.mrac_omega},
             {"x8", "mrac_geometric", x8.mrac_geometric},
+            {"quadm", "backstepping_geometric", quadm.backstepping_geometric}
         };
     }
 
@@ -307,6 +310,10 @@ struct controllers
         else if (active.first == "quadm" && active.second == "nmpc_hybrid") {
             _message_::SIMULATOR_INFO("[SIMCTL]: ATTACHING NMPC HYBRID CONTROLLER TO QUADM");
             return std::make_unique< ::_acsl_::_quadm_::_nmpc_hybrid_::nmpc_hybrid >(logger, trajectory);
+        }
+        else if (active.first == "quadm" && active.second == "backstepping_geometric") {
+            _message_::SIMULATOR_INFO("[SIMCTL]: ATTACHING BACKSTEPPING GEOMETRIC CONTROLLER TO QUADM");
+            return std::make_unique< ::_acsl_::_quadm_::_backstepping_geometric_::backstepping_geometric >(logger, trajectory);
         }
         // [Add more else if branches for other controllers as needed]
         // e.g., else if (active.first == "<platform>" && active.second == "<controller>") { ... }
