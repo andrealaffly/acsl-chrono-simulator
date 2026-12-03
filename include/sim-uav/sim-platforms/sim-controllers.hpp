@@ -83,6 +83,7 @@
 #include "mrac-omega-quadm.hpp"
 #include "mrac-geometric-quadm.hpp"
 #include "mrac-geometric-na-ebci-quadm.hpp"
+#include "mrac-geometric-2l-quadm.hpp"
 #include "nmpc-quadm.hpp"
 #include "nmpc-hybrid-quadm.hpp"
 #include "mrac-omega-x8.hpp"
@@ -164,6 +165,7 @@ struct controllers
         bool mrac_omega{};              // MRAC omega controller for QUADM
         bool mrac_geometric{};          // MRAC geometric controller for QUADM
         bool mrac_geometric_na_ebci{};  // MRAC geometric with non-adaptive ebci controller for QUADM
+        bool mrac_geometric_2l{};       // Two-layer MRAC geometric controller for QUADM
         bool nmpc{};                    // NMPC controller for QUADM
         bool nmpc_hybrid{};             // NMPC + hybrid MRAC controller for QUADM
         bool backstepping_geometric{};  // Backstepping geometric controller for QUADM
@@ -201,6 +203,7 @@ struct controllers
             {"quadm", "mrac_omega", quadm.mrac_omega},
             {"quadm", "mrac_geometric", quadm.mrac_geometric},
             {"quadm", "mrac_geometric_na_ebci", quadm.mrac_geometric_na_ebci},
+            {"quadm", "mrac_geometric_2l", quadm.mrac_geometric_2l},
             {"quadm", "nmpc", quadm.nmpc},
             {"quadm", "nmpc_hybrid", quadm.nmpc_hybrid},
             {"x8", "mrac_omega", x8.mrac_omega},
@@ -294,6 +297,10 @@ struct controllers
         else if (active.first == "quadm" && active.second == "mrac_geometric_na_ebci") {
             _message_::SIMULATOR_INFO("[SIMCTL]: ATTACHING MRAC GEOMETRIC NON-ADAPTIVE EBCI CONTROLLER TO QUADM");
             return std::make_unique< ::_acsl_::_quadm_::_mrac_geometric_na_ebci_::mrac_geometric_na_ebci >(logger, trajectory);
+        }
+        else if (active.first == "quadm" && active.second == "mrac_geometric_2l") {
+            _message_::SIMULATOR_INFO("[SIMCTL]: ATTACHING TWO-LAYER MRAC GEOMETRIC CONTROLLER TO QUADM");
+            return std::make_unique< ::_acsl_::_quadm_::_mrac_geometric_2l_::mrac_geometric_2l >(logger, trajectory);
         }
         else if (active.first == "x8" && active.second == "mrac_omega") {
             _message_::SIMULATOR_INFO("[SIMCTL]: ATTACHING MRAC OMEGA CONTROLLER TO X8");

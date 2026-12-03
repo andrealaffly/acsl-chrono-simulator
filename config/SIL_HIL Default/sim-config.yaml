@@ -201,6 +201,7 @@ controller:
     mrac_omega: false
     mrac_geometric: true
     mrac_geometric_na_ebci: false
+    mrac_geometric_2l: false
     nmpc: false
     nmpc_hybrid: false
     backstepping_geometric: false
