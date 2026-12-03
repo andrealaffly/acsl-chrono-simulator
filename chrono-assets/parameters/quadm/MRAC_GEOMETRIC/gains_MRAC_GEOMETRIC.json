@@ -211,19 +211,19 @@
   },
   "ROBUSTIFICATION" : {
     "dead_zone_delta_translational" : 0.5,
-    "dead_zone_e0_translational" : 0.15,
+    "dead_zone_e0_translational" : 0.01,
 
     "sigma_x_translational" : 0.5,
     "sigma_r_translational" : 0.5,
     "sigma_Theta_translational" : 0.5,
 
-    "projection_x_max_x_translational" : 0.0225,
+    "projection_x_max_x_translational" : 0.09,
     "projection_epsilon_x_translational": 0.04,
 
-    "projection_x_max_r_translational": 0.0225,
+    "projection_x_max_r_translational": 0.09,
     "projection_epsilon_r_translational": 0.04,
 
-    "projection_x_max_Theta_translational": 0.0225,
+    "projection_x_max_Theta_translational": 0.09,
     "projection_epsilon_Theta_translational": 0.04,
     
     "dead_zone_delta_rotational" : 0.5,
