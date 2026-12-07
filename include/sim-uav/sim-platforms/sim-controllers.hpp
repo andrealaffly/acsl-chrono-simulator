@@ -74,7 +74,6 @@
 #include "pid-omega-qrbp.hpp"
 #include "mrac-omega-qrbp.hpp"
 #include "mrac-observer-qrbp.hpp"
-#include "mrac-long-lat-qrbp.hpp"
 #include "pid-quaternion-qrbp.hpp"
 #include "pid-geometric-qrbp.hpp"
 #include "mrac-geometric-qrbp.hpp"
@@ -84,6 +83,7 @@
 #include "mrac-geometric-quadm.hpp"
 #include "mrac-geometric-na-ebci-quadm.hpp"
 #include "mrac-geometric-2l-quadm.hpp"
+#include "mrac-geometric-2l-constrained-quadm.hpp"
 #include "nmpc-quadm.hpp"
 #include "nmpc-hybrid-quadm.hpp"
 #include "mrac-omega-x8.hpp"
@@ -140,7 +140,6 @@ struct controllers
         bool pid_omega{};       // PID omega controller for QRBP
         bool mrac_omega{};      // MRAC omega controller for QRBP
         bool mrac_observer{};   // MRAC omega controller with adaptive observer
-        bool mrac_long_lat{};   // MRAC longitudinal/lateral controller for QRBP
         bool pid_quaternion{};  // PID with quaternion control for QRBP
         bool pid_geometric{};   // PID with geometric control for QRBP
         bool mrac_geometric{};  // MRAC with geometric control for QRBP
@@ -166,6 +165,7 @@ struct controllers
         bool mrac_geometric{};          // MRAC geometric controller for QUADM
         bool mrac_geometric_na_ebci{};  // MRAC geometric with non-adaptive ebci controller for QUADM
         bool mrac_geometric_2l{};       // Two-layer MRAC geometric controller for QUADM
+        bool mrac_geometric_2l_constrained{}; // Constrained two-layer MRAC geometric controller for QUADM
         bool nmpc{};                    // NMPC controller for QUADM
         bool nmpc_hybrid{};             // NMPC + hybrid MRAC controller for QUADM
         bool backstepping_geometric{};  // Backstepping geometric controller for QUADM
@@ -194,7 +194,6 @@ struct controllers
             {"qrbp", "pid_omega", qrbp.pid_omega},
             {"qrbp", "mrac_omega", qrbp.mrac_omega},
             {"qrbp", "mrac_observer", qrbp.mrac_observer},
-            {"qrbp", "mrac_long_lat", qrbp.mrac_long_lat},
             {"qrbp", "pid_quaternion", qrbp.pid_quaternion},
             {"qrbp", "pid_geometric", qrbp.pid_geometric},
             {"qrbp", "mrac_geometric", qrbp.mrac_geometric},
@@ -204,6 +203,7 @@ struct controllers
             {"quadm", "mrac_geometric", quadm.mrac_geometric},
             {"quadm", "mrac_geometric_na_ebci", quadm.mrac_geometric_na_ebci},
             {"quadm", "mrac_geometric_2l", quadm.mrac_geometric_2l},
+            {"quadm", "mrac_geometric_2l_constrained", quadm.mrac_geometric_2l_constrained},
             {"quadm", "nmpc", quadm.nmpc},
             {"quadm", "nmpc_hybrid", quadm.nmpc_hybrid},
             {"x8", "mrac_omega", x8.mrac_omega},
@@ -262,10 +262,6 @@ struct controllers
             _message_::SIMULATOR_INFO("[SIMCTL]: ATTACHING MRAC OMEGA W/ ADAPTIVE OBSERVER TO QRBP");
             return std::make_unique< ::_acsl_::_qrbp_::_mrac_observer_::mrac_observer >(logger, trajectory);
         }
-        else if (active.first == "qrbp" && active.second == "mrac_long_lat") {
-            _message_::SIMULATOR_INFO("[SIMCTL]: ATTACHING MRAC LONGITUDINAL/LATERAL CONTROLLER TO QRBP");
-            return std::make_unique< ::_acsl_::_qrbp_::_mrac_long_lat_::mrac_long_lat >(logger, trajectory);
-        }
         else if (active.first == "qrbp" && active.second == "pid_quaternion") {
             _message_::SIMULATOR_INFO("[SIMCTL]: ATTACHING PID QUATERNION CONTROLLER TO QRBP");
             return std::make_unique< ::_acsl_::_qrbp_::_pid_quaternion_::pid_quaternion >(logger, trajectory);
@@ -301,6 +297,10 @@ struct controllers
         else if (active.first == "quadm" && active.second == "mrac_geometric_2l") {
             _message_::SIMULATOR_INFO("[SIMCTL]: ATTACHING TWO-LAYER MRAC GEOMETRIC CONTROLLER TO QUADM");
             return std::make_unique< ::_acsl_::_quadm_::_mrac_geometric_2l_::mrac_geometric_2l >(logger, trajectory);
+        }
+        else if (active.first == "quadm" && active.second == "mrac_geometric_2l_constrained") {
+            _message_::SIMULATOR_INFO("[SIMCTL]: ATTACHING CONSTRAINED TWO-LAYER MRAC GEOMETRIC CONTROLLER TO QUADM");
+            return std::make_unique< ::_acsl_::_quadm_::_mrac_geometric_2l_constrained_::mrac_geometric_2l_constrained >(logger, trajectory);
         }
         else if (active.first == "x8" && active.second == "mrac_omega") {
             _message_::SIMULATOR_INFO("[SIMCTL]: ATTACHING MRAC OMEGA CONTROLLER TO X8");
