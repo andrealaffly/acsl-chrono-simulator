@@ -85,7 +85,7 @@ namespace _adaptive_laws_
     auto eTPB_norm = eTPB.norm();
 
     // Compute the adaptive laws
-    auto K_hat_dot = Gamma * dead_zone_value * ( pi_vec * eTPB - sigma_gain * eTPB_norm * K_hat_state);
+    auto K_hat_dot = Gamma * dead_zone_value * ( pi_vec * eTPB + sigma_gain * eTPB_norm * K_hat_state);
 
     // Return the derivative of the adaptive gain
     return K_hat_dot;

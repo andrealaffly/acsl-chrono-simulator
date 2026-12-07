@@ -190,7 +190,6 @@ controller:
     pid_omega: false
     mrac_omega: false
     mrac_observer: false
-    mrac_long_lat: false
     pid_quaternion: false
     pid_geometric: false
     mrac_geometric: false
@@ -201,7 +200,8 @@ controller:
     mrac_omega: false
     mrac_geometric: false
     mrac_geometric_na_ebci: false
-    mrac_geometric_2l: true
+    mrac_geometric_2l: false
+    mrac_geometric_2l_constrained: true
     nmpc: false
     nmpc_hybrid: false
     backstepping_geometric: false
