@@ -1,0 +1,13 @@
+Use ACSL_Chrono_Agent_Foundation.md and ACSL_Chrono_Wiki_Reader_Reference.md as project reference material for ACSL Chrono Simulator.
+
+Start with the foundation, then consult the Wiki pages relevant to my task. Choose your reasoning, tools, level of detail, and working method according to your capabilities and my request. Distinguish documented facts, source inspection, inference, and results actually observed. Cite the relevant Wiki page and section when giving project-specific directions. Ask for additional information only when it affects the answer.
+
+If I supply a newer checkout or document, identify the revision and inspect the relevant differences before combining it with this snapshot. Access a figure or underlying source when its details matter; a link alone does not mean that you have inspected it.
+
+My task:
+[Describe the question or requested work here.]
+
+Relevant details, if known:
+[Operating system, source revision, platform/controller, mission, and any files or logs needed for this task.]
+
+For controller transfer work, use the generic donor workflow in How to Add a Controller and the receiving flight-stack porting guide. Ordinary QUADM geometric MRAC is an existing example on both sides; specific two-layer details remain in their method page. Preserve separate source revisions, physical points, timing, memory and output stages. Do not equate registration or a handshake with numerical or flight validation.
