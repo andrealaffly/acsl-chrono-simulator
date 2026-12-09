@@ -93,6 +93,16 @@ void mrac_hybrid::read_params(const std::string& jsonFile)
   cip.Kp_att = ::_shared_::_deserialize_::jsonToScaledMatrixXd(j["ROTATIONAL"]["KP_rotational"], 3, 3);
   cip.Kd_att = ::_shared_::_deserialize_::jsonToScaledMatrixXd(j["ROTATIONAL"]["KD_rotational"], 3, 3);
   cip.Ka_att = ::_shared_::_deserialize_::jsonToScaledMatrixXd(j["ROTATIONAL"]["Ka_rotational"], 3, 1);
+
+  // The attitude error function needs positive, distinct weights (four isolated equilibria)
+  if (!(cip.Ka_att.minCoeff() > 0.0 && cip.Ka_att(0) != cip.Ka_att(1) &&
+        cip.Ka_att(0) != cip.Ka_att(2) && cip.Ka_att(1) != cip.Ka_att(2)))
+  {
+      std::ostringstream message;
+      message << "Ka_rotational must be positive and distinct. Got: " << cip.Ka_att.transpose();
+      throw std::invalid_argument(message.str());
+  }
+
   cip.Gamma_x_rot = ::_shared_::_deserialize_::jsonToScaledMatrixXd(j["ROTATIONAL"]["Gamma_x_rotational"], 3, 3);
   cip.Gamma_r_rot = ::_shared_::_deserialize_::jsonToScaledMatrixXd(j["ROTATIONAL"]["Gamma_r_rotational"], 3, 3);
   cip.Gamma_Theta_rot = ::_shared_::_deserialize_::jsonToScaledMatrixXd(j["ROTATIONAL"]["Gamma_Theta_rotational"], 12, 12);
@@ -172,9 +182,26 @@ void mrac_hybrid::init(){
   // Reading in the parameters
   read_params("../chrono-assets/parameters/tailsitter/MRAC_HYBRID/gains_MRAC_HYBRID.json");
 
+  // Command filters
+  cim.filter_mu_x.setMatrices(cip.A_filter_mu, cip.B_filter_mu, cip.C_filter_mu);
+  cim.filter_mu_y.setMatrices(cip.A_filter_mu, cip.B_filter_mu, cip.C_filter_mu);
+  cim.filter_mu_z.setMatrices(cip.A_filter_mu, cip.B_filter_mu, cip.C_filter_mu);
+  cim.filter_omega_x_d.setMatrices(cip.A_filter_omega_d, cip.B_filter_omega_d, cip.C_filter_omega_d);
+  cim.filter_omega_y_d.setMatrices(cip.A_filter_omega_d, cip.B_filter_omega_d, cip.C_filter_omega_d);
+  cim.filter_omega_z_d.setMatrices(cip.A_filter_omega_d, cip.B_filter_omega_d, cip.C_filter_omega_d);
+
   // Set the inital conditions
   y.fill(0.0);
   dy.fill(0.0);
+
+  // Link the command filters to their states, used by the first control step before the first integration
+  int filter_index = 0;
+  cim.filter_mu_x.linkStates(y, filter_index);
+  cim.filter_mu_y.linkStates(y, filter_index);
+  cim.filter_mu_z.linkStates(y, filter_index);
+  cim.filter_omega_x_d.linkStates(y, filter_index);
+  cim.filter_omega_y_d.linkStates(y, filter_index);
+  cim.filter_omega_z_d.linkStates(y, filter_index);
 
   // Setup the logging
   InitiateLogging();
@@ -336,12 +363,12 @@ void mrac_hybrid::assign_from_rk4()
   int index = 0;
 
   //------------ assign after integration  ------------//
-  ::_shared_::_deserialize_::assignElementsToMembers(csm.state_mu_x_filter, y, index);
-  ::_shared_::_deserialize_::assignElementsToMembers(csm.state_mu_y_filter, y, index);
-  ::_shared_::_deserialize_::assignElementsToMembers(csm.state_mu_z_filter, y, index);
-  ::_shared_::_deserialize_::assignElementsToMembers(csm.state_omega_x_d_filter, y, index);
-  ::_shared_::_deserialize_::assignElementsToMembers(csm.state_omega_y_d_filter, y, index);
-  ::_shared_::_deserialize_::assignElementsToMembers(csm.state_omega_z_d_filter, y, index);
+  cim.filter_mu_x.linkStates(y, index);
+  cim.filter_mu_y.linkStates(y, index);
+  cim.filter_mu_z.linkStates(y, index);
+  cim.filter_omega_x_d.linkStates(y, index);
+  cim.filter_omega_y_d.linkStates(y, index);
+  cim.filter_omega_z_d.linkStates(y, index);
 
   ::_shared_::_deserialize_::assignElementsToMembers(csm.e_tran_pos_I, y, index);
   ::_shared_::_deserialize_::assignElementsToMembers(csm.e_tran_pos_ref_I, y, index);
@@ -376,12 +403,12 @@ void mrac_hybrid::model(const _control_::rk4_array<double, NSI> &y, _control_::r
   int index = 0;
 
   //------------ Fill up the dy for integration  ------------//
-  ::_shared_::_serialize_::assignElementsToDxdt(cim.internal_state_mu_x_filter, dy, index);
-  ::_shared_::_serialize_::assignElementsToDxdt(cim.internal_state_mu_y_filter, dy, index);
-  ::_shared_::_serialize_::assignElementsToDxdt(cim.internal_state_mu_z_filter, dy, index);
-  ::_shared_::_serialize_::assignElementsToDxdt(cim.internal_state_omega_x_d_filter, dy, index);
-  ::_shared_::_serialize_::assignElementsToDxdt(cim.internal_state_omega_y_d_filter, dy, index);
-  ::_shared_::_serialize_::assignElementsToDxdt(cim.internal_state_omega_z_d_filter, dy, index);
+  cim.filter_mu_x.writeStateDerivatives(dy, index);
+  cim.filter_mu_y.writeStateDerivatives(dy, index);
+  cim.filter_mu_z.writeStateDerivatives(dy, index);
+  cim.filter_omega_x_d.writeStateDerivatives(dy, index);
+  cim.filter_omega_y_d.writeStateDerivatives(dy, index);
+  cim.filter_omega_z_d.writeStateDerivatives(dy, index);
 
   ::_shared_::_serialize_::assignElementsToDxdt(cim.e_tran_pos, dy, index);
   ::_shared_::_serialize_::assignElementsToDxdt(cim.e_tran_pos_ref, dy, index);
@@ -477,9 +504,9 @@ void mrac_hybrid::compute_translational_control_in_I()
                                       cip.sigma_r_translational,
                                       csm.K_hat_r_tran);
 
-  cim.Theta_hat_tran_dot = ::_shared_::_adaptive_laws_::AdaptiveLawDeadZoneEMod(cip.Gamma_Theta_tran,
+  cim.Theta_hat_tran_dot = ::_shared_::_adaptive_laws_::AdaptiveLawDeadZoneEMod(-cip.Gamma_Theta_tran,
                                         cim.dead_zone_value_translational,
-                                        cim.augmented_outer_loop_regressor,
+                                        -cim.augmented_outer_loop_regressor,
                                         e_transpose_p_b,
                                         cip.sigma_Theta_translational,
                                         csm.Theta_hat_tran);
@@ -548,15 +575,15 @@ void mrac_hybrid::compute_translational_control_in_I()
 void mrac_hybrid::compute_translational_control_rate()
 {
   // Filter computations --------------------------------------------------------------
-  // Compute the internal state for rate of change of mu
-  cim.internal_state_mu_x_filter << cip.A_filter_mu * csm.state_mu_x_filter
-                                  + cip.B_filter_mu * cim.mu_tran_I(0);
+  // Feed mu to its command filters
+  cim.filter_mu_x.update(cim.mu_tran_I(0));
+  cim.filter_mu_y.update(cim.mu_tran_I(1));
+  cim.filter_mu_z.update(cim.mu_tran_I(2));
 
-  cim.internal_state_mu_y_filter << cip.A_filter_mu * csm.state_mu_y_filter
-                                  + cip.B_filter_mu * cim.mu_tran_I(1);
-
-  cim.internal_state_mu_z_filter << cip.A_filter_mu * csm.state_mu_z_filter
-                                  + cip.B_filter_mu * cim.mu_tran_I(2);
+  // Filter output at the start of the step, kept for the log
+  cim.mu_tran_I_dot_filter << cim.filter_mu_x.getOutput(),
+                               cim.filter_mu_y.getOutput(),
+                               cim.filter_mu_z.getOutput();
 
   // MRAD 2L VS computations ----------------------------------------------------------
   // Assign the total z_measured vector (use actual state vector)
@@ -647,15 +674,15 @@ void mrac_hybrid::compute_translational_control_rate()
 
   // Compute the rate of change of the translational virtual control input
   if (cip.use_filter) {
-      cim.mu_tran_I_dot(0) = cip.C_filter_mu * csm.state_mu_x_filter;
-      cim.mu_tran_I_dot(1) = cip.C_filter_mu * csm.state_mu_y_filter;
-      cim.mu_tran_I_dot(2) = cip.C_filter_mu * csm.state_mu_z_filter;
+      cim.mu_tran_I_dot(0) = cim.filter_mu_x.getOutput();
+      cim.mu_tran_I_dot(1) = cim.filter_mu_y.getOutput();
+      cim.mu_tran_I_dot(2) = cim.filter_mu_z.getOutput();
   }
   else {
       if (cim.t < 4.0) {
-          cim.mu_tran_I_dot(0) = cip.C_filter_mu * csm.state_mu_x_filter;
-          cim.mu_tran_I_dot(1) = cip.C_filter_mu * csm.state_mu_y_filter;
-          cim.mu_tran_I_dot(2) = cip.C_filter_mu * csm.state_mu_z_filter;
+          cim.mu_tran_I_dot(0) = cim.filter_mu_x.getOutput();
+          cim.mu_tran_I_dot(1) = cim.filter_mu_y.getOutput();
+          cim.mu_tran_I_dot(2) = cim.filter_mu_z.getOutput();
       }
       else {
           cim.mu_tran_I_dot(0) = dim.x_hat_vs_2l_mrad_dot(3);
@@ -731,23 +758,19 @@ void mrac_hybrid::compute_u1_R_d()
   // transform the desired angular velocity in the desired frame R_d to the current body frame J
   cim.omega_d = cim.Rji.transpose() * cim.R_d * cim.omega_d_in_K;
 
-  // Compute the internal state for angular acceleration
-  cim.internal_state_omega_x_d_filter << cip.A_filter_omega_d * csm.state_omega_x_d_filter
-                                        + cip.B_filter_omega_d * cim.omega_d(0);
-
-  cim.internal_state_omega_y_d_filter << cip.A_filter_omega_d * csm.state_omega_y_d_filter
-                                        + cip.B_filter_omega_d * cim.omega_d(1);
-
-  cim.internal_state_omega_z_d_filter << cip.A_filter_omega_d * csm.state_omega_z_d_filter
-                                        + cip.B_filter_omega_d * cim.omega_d(2);
+  // Feed omega_d to its command filters
+  cim.filter_omega_x_d.update(cim.omega_d(0));
+  cim.filter_omega_y_d.update(cim.omega_d(1));
+  cim.filter_omega_z_d.update(cim.omega_d(2));
 
     // Compute the desired angular acceleration
     Eigen::Matrix<double, 3, 1> omega_dot_d_J;
-    omega_dot_d_J(0) = cip.C_filter_omega_d * csm.state_omega_x_d_filter;
-    omega_dot_d_J(1) = cip.C_filter_omega_d * csm.state_omega_y_d_filter;
-    omega_dot_d_J(2) = cip.C_filter_omega_d * csm.state_omega_z_d_filter;
+    omega_dot_d_J(0) = cim.filter_omega_x_d.getOutput();
+    omega_dot_d_J(1) = cim.filter_omega_y_d.getOutput();
+    omega_dot_d_J(2) = cim.filter_omega_z_d.getOutput();
 
-    cim.alpha_d = omega_dot_d_J + cim.omega.cross(cim.omega_d);
+    // omega_d is expressed in the current body frame, so the filter output is already its body-frame derivative
+    cim.alpha_d = omega_dot_d_J;
 }
 
 // Compute the rotational control
@@ -780,9 +803,8 @@ void mrac_hybrid::compute_rotational_control()
   // Compute the derivative of the refernce angular velocity
   cim.omega_ref_dot << cip.A_ref_rot * csm.omega_ref + cip.B_ref_rot * cim.omega_cmd;
 
-  // Cache the feedforward term
-  Eigen::Vector3d fft;
-  fft = inertia_matrix_q * ( -1.0 * cim.alpha_d ) + cim.omega.cross(inertia_matrix_q * cim.omega);
+  // Cache the feedforward term: omega x (J * omega) + J * omega_ref_dot
+  const Eigen::Vector3d fft = ::_shared_::_attitude_commands_::bodyRateFeedforward(inertia_matrix_q, cim.omega, cim.omega_ref_dot);
 
   // Compute the baseline control input
     cim.tau_rot_baseline << inertia_matrix_q * ( - cip.Kp_att * cim.Xi_e        // Proportional term
@@ -827,9 +849,9 @@ void mrac_hybrid::compute_rotational_control()
                                       cip.sigma_r_rotational,
                                       csm.K_hat_r_rot);
 
-  cim.Theta_hat_rot_dot = ::_shared_::_adaptive_laws_::AdaptiveLawDeadZoneEMod(cip.Gamma_Theta_rot,
+  cim.Theta_hat_rot_dot = ::_shared_::_adaptive_laws_::AdaptiveLawDeadZoneEMod(-cip.Gamma_Theta_rot,
                                         cim.dead_zone_value_rotational,
-                                        cim.augmented_inner_loop_regressor,
+                                        -cim.augmented_inner_loop_regressor,
                                         e_transpose_p_b,
                                         cip.sigma_Theta_rotational,
                                         csm.Theta_hat_rot);	
@@ -1404,9 +1426,9 @@ void mrac_hybrid::LogData()
       ::_shared_::_serialize_::appendEigenData(oss, csm.K_hat_r_rot);
       ::_shared_::_serialize_::appendEigenData(oss, csm.Theta_hat_rot);
   
-  oss << cip.C_filter_mu * csm.state_mu_x_filter << ", "
-      << cip.C_filter_mu * csm.state_mu_y_filter << ", "
-      << cip.C_filter_mu * csm.state_mu_z_filter << ", "
+  oss << cim.mu_tran_I_dot_filter(0) << ", "
+      << cim.mu_tran_I_dot_filter(1) << ", "
+      << cim.mu_tran_I_dot_filter(2) << ", "
       << dim.x_hat_vs_2l_mrad_dot(0) << ", "
       << dim.x_hat_vs_2l_mrad_dot(1) << ", "
       << dim.x_hat_vs_2l_mrad_dot(2) << ", "

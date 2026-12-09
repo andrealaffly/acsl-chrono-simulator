@@ -93,6 +93,15 @@ void pid_quaternion::init(){
     // Reading in the parameters
     read_params("../chrono-assets/parameters/qrbp/PID_QUATERNION/gains_PID_QUATERNION.json");
 
+    // Command filters
+    cim.filter_omega_x_d.setMatrices(cip.A_filter_omega_d, cip.B_filter_omega_d, cip.C_filter_omega_d);
+    cim.filter_omega_y_d.setMatrices(cip.A_filter_omega_d, cip.B_filter_omega_d, cip.C_filter_omega_d);
+    cim.filter_omega_z_d.setMatrices(cip.A_filter_omega_d, cip.B_filter_omega_d, cip.C_filter_omega_d);
+    cim.filter_q_d0.setMatrices(cip.A_filter_Qd, cip.B_filter_Qd, cip.C_filter_Qd);
+    cim.filter_q_d1.setMatrices(cip.A_filter_Qd, cip.B_filter_Qd, cip.C_filter_Qd);
+    cim.filter_q_d2.setMatrices(cip.A_filter_Qd, cip.B_filter_Qd, cip.C_filter_Qd);
+    cim.filter_q_d3.setMatrices(cip.A_filter_Qd, cip.B_filter_Qd, cip.C_filter_Qd);
+
     // Set the inital conditions
     y.fill(0.0);
     dy.fill(0.0);
@@ -160,13 +169,13 @@ void pid_quaternion::assign_from_rk4()
 {
     //------------ assign after integration  ------------//
     int index = 0;
-    ::_shared_::_deserialize_::assignElementsToMembers(csm.state_q_d0_filter, y, index);
-    ::_shared_::_deserialize_::assignElementsToMembers(csm.state_q_d1_filter, y, index);
-    ::_shared_::_deserialize_::assignElementsToMembers(csm.state_q_d2_filter, y, index);
-    ::_shared_::_deserialize_::assignElementsToMembers(csm.state_q_d3_filter, y, index);
-    ::_shared_::_deserialize_::assignElementsToMembers(csm.state_omega_x_d_filter, y, index);
-    ::_shared_::_deserialize_::assignElementsToMembers(csm.state_omega_y_d_filter, y, index);
-    ::_shared_::_deserialize_::assignElementsToMembers(csm.state_omega_z_d_filter, y, index);
+    cim.filter_q_d0.linkStates(y, index);
+    cim.filter_q_d1.linkStates(y, index);
+    cim.filter_q_d2.linkStates(y, index);
+    cim.filter_q_d3.linkStates(y, index);
+    cim.filter_omega_x_d.linkStates(y, index);
+    cim.filter_omega_y_d.linkStates(y, index);
+    cim.filter_omega_z_d.linkStates(y, index);
     ::_shared_::_deserialize_::assignElementsToMembers(csm.e_tran_pos_I, y, index);
 }
 
@@ -175,13 +184,13 @@ void pid_quaternion::model(const _control_::rk4_array<double, NSI> &y, _control_
 {
     //------------ Fill up the dy for integration  ------------//
     int index = 0;
-    ::_shared_::_serialize_::assignElementsToDxdt(cim.internal_state_q_d0_filter, dy, index);
-    ::_shared_::_serialize_::assignElementsToDxdt(cim.internal_state_q_d1_filter, dy, index);
-    ::_shared_::_serialize_::assignElementsToDxdt(cim.internal_state_q_d2_filter, dy, index);
-    ::_shared_::_serialize_::assignElementsToDxdt(cim.internal_state_q_d3_filter, dy, index);
-    ::_shared_::_serialize_::assignElementsToDxdt(cim.internal_state_omega_x_d_filter, dy, index);
-    ::_shared_::_serialize_::assignElementsToDxdt(cim.internal_state_omega_y_d_filter, dy, index);
-    ::_shared_::_serialize_::assignElementsToDxdt(cim.internal_state_omega_z_d_filter, dy, index);
+    cim.filter_q_d0.writeStateDerivatives(dy, index);
+    cim.filter_q_d1.writeStateDerivatives(dy, index);
+    cim.filter_q_d2.writeStateDerivatives(dy, index);
+    cim.filter_q_d3.writeStateDerivatives(dy, index);
+    cim.filter_omega_x_d.writeStateDerivatives(dy, index);
+    cim.filter_omega_y_d.writeStateDerivatives(dy, index);
+    cim.filter_omega_z_d.writeStateDerivatives(dy, index);
     ::_shared_::_serialize_::assignElementsToDxdt(cim.e_tran_pos, dy, index);
 }
 
@@ -239,24 +248,17 @@ void pid_quaternion::compute_u1_q_d()
                              -cim.q_align.z())
         : cim.q_align;
 
-    // Fill up the filter dynamics for integration
-    cim.internal_state_q_d0_filter << cip.A_filter_Qd * csm.state_q_d0_filter
-                                    + cip.B_filter_Qd * cim.q_align.w();
-
-    cim.internal_state_q_d1_filter << cip.A_filter_Qd * csm.state_q_d1_filter
-                                    + cip.B_filter_Qd * cim.q_align.x();
-                                    
-    cim.internal_state_q_d2_filter << cip.A_filter_Qd * csm.state_q_d2_filter
-                                    + cip.B_filter_Qd * cim.q_align.y();                                    
-
-    cim.internal_state_q_d3_filter << cip.A_filter_Qd * csm.state_q_d3_filter
-                                    + cip.B_filter_Qd * cim.q_align.z();  
+    // Feed the aligned desired quaternion to its command filters
+    cim.filter_q_d0.update(cim.q_align.w());
+    cim.filter_q_d1.update(cim.q_align.x());
+    cim.filter_q_d2.update(cim.q_align.y());
+    cim.filter_q_d3.update(cim.q_align.z());
                                     
     // Reconstruct the raw differentiated signal
-    cim.q_signal_dot = Eigen::Quaterniond(cip.C_filter_Qd * csm.state_q_d0_filter,
-                                          cip.C_filter_Qd * csm.state_q_d1_filter,
-                                          cip.C_filter_Qd * csm.state_q_d2_filter,
-                                          cip.C_filter_Qd * csm.state_q_d3_filter);
+    cim.q_signal_dot = Eigen::Quaterniond(cim.filter_q_d0.getOutput(),
+                                          cim.filter_q_d1.getOutput(),
+                                          cim.filter_q_d2.getOutput(),
+                                          cim.filter_q_d3.getOutput());
 
     // Enforce the orthogonality condition
     // Cache the projection q_align^T q_signal_dot
@@ -282,20 +284,15 @@ void pid_quaternion::compute_u1_q_d()
 
     cim.omega_d = 2.0 * v;
 
-    // Fill up the filter dynamics for integration
-    cim.internal_state_omega_x_d_filter << cip.A_filter_omega_d * csm.state_omega_x_d_filter
-                                         + cip.B_filter_omega_d * cim.omega_d(0);
-
-    cim.internal_state_omega_y_d_filter << cip.A_filter_omega_d * csm.state_omega_y_d_filter
-                                         + cip.B_filter_omega_d * cim.omega_d(1);
-                                         
-    cim.internal_state_omega_z_d_filter << cip.A_filter_omega_d * csm.state_omega_z_d_filter
-                                         + cip.B_filter_omega_d * cim.omega_d(2);
+    // Feed omega_d to its command filters
+    cim.filter_omega_x_d.update(cim.omega_d(0));
+    cim.filter_omega_y_d.update(cim.omega_d(1));
+    cim.filter_omega_z_d.update(cim.omega_d(2));
 
     // Reconstruct the differetiated desired angular acceleration
-    cim.alpha_d = Eigen::Matrix<double, 3, 1>(cip.C_filter_omega_d * csm.state_omega_x_d_filter,
-                                              cip.C_filter_omega_d * csm.state_omega_y_d_filter,
-                                              cip.C_filter_omega_d * csm.state_omega_z_d_filter);
+    cim.alpha_d = Eigen::Matrix<double, 3, 1>(cim.filter_omega_x_d.getOutput(),
+                                              cim.filter_omega_y_d.getOutput(),
+                                              cim.filter_omega_z_d.getOutput());
 
     // TEST -----------------------------------------------------------------
 

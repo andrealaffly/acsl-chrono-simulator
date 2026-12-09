@@ -50,7 +50,10 @@ namespace _mrac_observer_
 {
 
 // Define the number of states in the boost array for integration
-constexpr int NSI = 469;
+constexpr int NSI = 202;
+
+// Define the number of observer (138) and differentiator (129) states, integrated separately from the controller
+constexpr int NSE = 267;
 
 // Structure for all parameter members of the controller
 struct controller_internal_parameters {
@@ -112,11 +115,6 @@ struct controller_internal_parameters {
 struct controller_integrated_state_members {
     Eigen::Matrix<double, 3, 1> e_tran_pos_I;           // Translational integral error
     Eigen::Matrix<double, 3, 1> e_rot_eta_I;            // Integral error in Euler Angles
-    Eigen::Matrix<double, 2, 1> state_roll_d_filter;    // States for filter
-    Eigen::Matrix<double, 2, 1> state_pitch_d_filter;   // States for filter
-    Eigen::Matrix<double, 2, 1> state_omega_x_d_filter; // States for filter
-    Eigen::Matrix<double, 2, 1> state_omega_y_d_filter; // States for filter
-    Eigen::Matrix<double, 2, 1> state_omega_z_d_filter; // States for filter
 	Eigen::Matrix<double, 3, 1> e_tran_pos_ref_I;		// Translational Integral error (reference model - user cmd)
 	Eigen::Matrix<double, 6, 1> x_tran_ref;				// Reference model in I
 	Eigen::Matrix<double, 6, 3> K_hat_x_tran;			// Translational Adaptive gains for x
@@ -153,6 +151,7 @@ struct controller_internal_members {
     Eigen::Matrix<double, 3, 1> alpha_rot_d;                       // Desired angular acceleration
     Eigen::Matrix<double, 3, 1> eta_rot;                           // Euler Angles
     Eigen::Matrix<double, 3, 1> eta_rot_rate;                      // Euler Rates
+    Eigen::Matrix<double, 3, 1> eta_rot_unwrapped;                 // Euler angles with the yaw unwrapped
     Eigen::Matrix<double, 3, 1> omega_rot;                         // Angular velocities
     Eigen::Matrix<double, 3, 1> e_rot_eta;                         // Error in the angles
     Eigen::Matrix<double, 3, 1> e_rot_omega;                       // Error in the angular velocities
@@ -162,11 +161,12 @@ struct controller_internal_members {
     Eigen::Matrix<double, 4, 1> Thrust;                            // Newtons
     Eigen::Matrix<double, 4, 1> Sat_Thrust;                        // Saturated thrust 
     Eigen::Quaterniond q;                                          // Quaternion
-    Eigen::Matrix<double, 2, 1> internal_state_roll_d_filter;      // Internal States for filter
-    Eigen::Matrix<double, 2, 1> internal_state_pitch_d_filter;     // Internal States for filter
-    Eigen::Matrix<double, 2, 1> internal_state_omega_x_d_filter;   // Internal States for filter
-    Eigen::Matrix<double, 2, 1> internal_state_omega_y_d_filter;   // Internal States for filter
-    Eigen::Matrix<double, 2, 1> internal_state_omega_z_d_filter;   // Internal States for filter
+    // Command filters
+    ::_shared_::_command_filters_::CommandFilter filter_omega_x_d; // Command filter, input omega_rot_d(0)
+    ::_shared_::_command_filters_::CommandFilter filter_omega_y_d; // Command filter, input omega_rot_d(1)
+    ::_shared_::_command_filters_::CommandFilter filter_omega_z_d; // Command filter, input omega_rot_d(2)
+    ::_shared_::_command_filters_::CommandFilter filter_pitch_d; // Command filter, input eta_rot_d(1)
+    ::_shared_::_command_filters_::CommandFilter filter_roll_d; // Command filter, input eta_rot_d(0)
     double alg_duration;                                           // Control execution duration
     std::chrono::high_resolution_clock::time_point alg_start_time; // Algorithm Start timepoint
     std::chrono::high_resolution_clock::time_point alg_end_time;   // Algorithm End timepoint
@@ -319,8 +319,6 @@ struct observer_internal_members
     bool proj_op_activated_K_hat_y_vs_2l_mrao;            // Boolean to record projection operator activation - VS 2L MRAO
     bool proj_op_activated_Theta_hat_vs_2l_mrao;          // Boolean to record projection operator activation - VS 2L MRAO
     bool proj_op_activated_K_hat_g_y_vs_2l_mrao;          // Boolean to record projection operator activation - VS 2L MRAO
-
-    bool first_run_observer = false;                      // First run boolean to initialize the observer state
 };
 
 // Structure for all parameter members of the differentiators
@@ -382,8 +380,6 @@ struct differentiator_integrated_state_members
 // Structure for the internal members of the observers
 struct differentiator_internal_members
 {
-    Eigen::Matrix<double, 3, 1> eta_rot_unwrapped;        // Unwrapped psi in the Euler state.
-
     Eigen::Matrix<double, 6, 1> x_hat_mrad_dot;           // Estimated rotational states for the MRAD
     Eigen::Matrix<double, 6, 1> x_hat_2l_mrad_dot;        // Estimated rotational states for the 2L MRAD
     Eigen::Matrix<double, 6, 1> x_hat_vs_mrad_dot;        // Estimated rotational states for the VS MRAD
@@ -450,8 +446,6 @@ struct differentiator_internal_members
     bool proj_op_activated_K_hat_y_vs_2l_mrad;            // Boolean to record projection operator activation - VS 2L MRAD
     bool proj_op_activated_Theta_hat_vs_2l_mrad;          // Boolean to record projection operator activation - VS 2L MRAD
     bool proj_op_activated_K_hat_g_y_vs_2l_mrad;          // Boolean to record projection operator activation - VS 2L MRAD
-
-    bool first_run_differentiator = false;                 // First run boolean to initialize the differentiator state
 };
 
 // =========================================================================================================
@@ -563,6 +557,19 @@ private:
     // Create a RungeKutta-Cash-Karp54 object
     boost::numeric::odeint::runge_kutta_cash_karp54<_control_::rk4_array<double, NSI>> rk54;
 
+    // Define the observer and differentiator state vector
+    _control_::rk4_array<double, NSE> y_est;
+
+    // Define the observer and differentiator model, evaluated at each Runge-Kutta stage
+    void estimator_model(const _control_::rk4_array<double, NSE> &y, _control_::rk4_array<double, NSE> &dy, double t);
+
+    // Create a RungeKutta object for the observers and differentiators
+    boost::numeric::odeint::runge_kutta4<_control_::rk4_array<double, NSE>> rk4_est;
+
+    // Longest integration step of the observers and differentiators [s]. Their fastest mode, about -480 1/s
+    // (2L MRAO), is stable with RK4 for steps shorter than 2.78/480 s
+    static constexpr double ESTIMATOR_MAX_STEP = 0.0025;
+
     // Define the internal parameter members of the controller 
     ::_acsl_::_qrbp_::_mrac_observer_::controller_internal_parameters cip;
 
@@ -590,8 +597,11 @@ private:
     // Define the internal integrated state members of the differentiator
     ::_acsl_::_qrbp_::_mrac_observer_::differentiator_integrated_state_members dsm;
 
-    // Member to unwrap the heading for differentiation
+    // Yaw unwrapping state for the differentiators
     ::_shared_::_compute_::SimplePsiUnwrapState psiState;
+
+    // True once the observer and differentiator states start at the measured states
+    bool estimators_initialized = false;
 
 private:
     // -------------------------------------------------------------------------
@@ -618,11 +628,24 @@ private:
     // Assign the values from rk4 to controller internal members
     void assign_from_rk4();		
 
-    // Function to observe the outerloop of dynamics
-    void observe_outerloop();
+    // Function to compute the adaptive observer dynamics for the given observer states
+    void observe_outerloop(const observer_integrated_state_members& s, observer_internal_members& m);
 
-    // Function to differentiate the innerloop desired orientation commands
-    void differentiate_innerloop();
+    // Function to compute the adaptive differentiator dynamics for the given differentiator states
+    void differentiate_innerloop(const differentiator_integrated_state_members& s,
+                                 differentiator_internal_members& m);
+
+    // Function to integrate the observers and differentiators over one controller step
+    void integrate_estimators(const double time_step);
+
+    // Function to start the observer and differentiator states at the measured states and initial gains
+    void initialize_estimators();
+
+    // Functions to read and write the observer and differentiator states in their state vector
+    void unpack_estimator_states(_control_::rk4_array<double, NSE>& y, observer_integrated_state_members& o,
+                                 differentiator_integrated_state_members& d);
+    void pack_estimator_states(observer_integrated_state_members& o, differentiator_integrated_state_members& d,
+                               _control_::rk4_array<double, NSE>& y);
 
 };
 

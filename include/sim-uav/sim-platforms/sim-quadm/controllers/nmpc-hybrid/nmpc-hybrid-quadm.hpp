@@ -239,9 +239,6 @@ struct controller_internal_parameters {
 
 // Structure for all the members that are mapped to the rk4 vector AFTER integration
 struct controller_integrated_state_members {
-    Eigen::Matrix<double, 2, 1> state_mu_x_filter;                          // States for filter
-    Eigen::Matrix<double, 2, 1> state_mu_y_filter;                          // States for filter
-    Eigen::Matrix<double, 2, 1> state_mu_z_filter;                          // States for filter
     Eigen::Matrix<double, 6, 1> x_tran_ref;                                 // Reference model in I
     Eigen::Matrix<double, 6, 3> K_hat_x_tran;                               // Translational Adaptive gains for x
     Eigen::Matrix<double, 3, 3> K_hat_r_tran;                               // Translational Adaptive gains for r
@@ -347,9 +344,10 @@ struct controller_internal_members {
     double time_of_last_hybrid_reset;                                       // Time of the last reset                [s]
 
     // Command generator
-    Eigen::Matrix<double, 2, 1> internal_state_mu_x_filter;                 // Internal States for filter
-    Eigen::Matrix<double, 2, 1> internal_state_mu_y_filter;                 // Internal States for filter
-    Eigen::Matrix<double, 2, 1> internal_state_mu_z_filter;                 // Internal States for filter
+    // Command filters
+    ::_shared_::_command_filters_::CommandFilter filter_mu_x; // Command filter, input mu_tran_I(0)
+    ::_shared_::_command_filters_::CommandFilter filter_mu_y; // Command filter, input mu_tran_I(1)
+    ::_shared_::_command_filters_::CommandFilter filter_mu_z; // Command filter, input mu_tran_I(2)
     Eigen::Matrix<double, 3, 1> c1;                                         // Desired "heading" vector in the inertial frame
     Eigen::Matrix<double, 3, 1> b3d;                                        // Desired body z axis
     Eigen::Matrix<double, 3, 1> b2d;                                        // Desired body y axis
@@ -386,7 +384,6 @@ struct controller_internal_members {
     Eigen::Matrix<double, 3, 1> tau_rot;                                    // Rotational Control action
 
     // Offsets of the members in the rk4 vector (recorded in assign_from_rk4, never hard coded)
-    int rk4_index_state_mu_x_filter;                                        // Offset of the first mu filter state
     int rk4_index_x_tran_ref;                                               // Offset of the translational reference model
     int rk4_index_omega_ref;                                                // Offset of the angular velocity reference model
 
@@ -525,7 +522,7 @@ private:
     // -------------------------------------------------------------------------
     // NON API CONTROLLER SPECIFIC FUNCTIONS - WILL BE DIFF FOR DIFF CONTROLLERS
     // -------------------------------------------------------------------------
-    // Function to initialize the reference models and the filters at the measured state (first tick only)
+    // Function to initialize the reference models at the measured state (first tick only)
     void initialize_from_measured_state();
 
     // Function to reset the outer reference model with the hybrid algorithm (error norm trigger)

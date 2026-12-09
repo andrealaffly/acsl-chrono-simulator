@@ -130,6 +130,16 @@ void mrac_omega::init(){
 	// Reading in the parameters
 	read_params("../chrono-assets/parameters/x8/MRAC_OMEGA/gains_MRAC_OMEGA.json");
 
+	// Command filters
+	cim.filter_omega_x_d.setMatrices(A_filter_roll_dot_ref, B_filter_roll_dot_ref, C_filter_roll_dot_ref);
+	cim.filter_omega_y_d.setMatrices(A_filter_pitch_dot_ref, B_filter_pitch_dot_ref, C_filter_pitch_dot_ref);
+	cim.filter_omega_z_d.setMatrices(A_filter_yaw_dot_ref, B_filter_yaw_dot_ref, C_filter_yaw_dot_ref);
+	cim.filter_pitch_d.setMatrices(A_filter_pitch_ref, B_filter_pitch_ref, C_filter_pitch_ref);
+	cim.filter_roll_d.setMatrices(A_filter_roll_ref, B_filter_roll_ref, C_filter_roll_ref);
+
+	// Desired attitude starts at zero so forceToEuler has a defined fallback on the first call
+	cim.eta_rot_d.setZero();
+
 	// Set the inital conditions
     y.fill(0.0);
     dy.fill(0.0);
@@ -213,10 +223,8 @@ void mrac_omega::update(double time,
     cim.omega_rot << w_x, w_y, w_z;
 
     // Assign the quaternions
-    cim.q.w() = q0;
-    cim.q.z() = q1;
-    cim.q.y() = q2;
-    cim.q.z() = q3;
+    // Eigen's constructor takes (w, x, y, z); q0 is the scalar part
+    cim.q = Eigen::Quaterniond(q0, q1, q2, q3);
 
     // 2. Get the reference trajectory ---------------------------------------------
     m_traj.UpdateModule(time);
@@ -248,11 +256,11 @@ void mrac_omega::assign_from_rk4()
 {
     //------------ assign after integration  ------------//
     int index = 0;
-	::_shared_::_deserialize_::assignElementsToMembers(csm.state_roll_d_filter, y, index);
-	::_shared_::_deserialize_::assignElementsToMembers(csm.state_pitch_d_filter, y, index);
-	::_shared_::_deserialize_::assignElementsToMembers(csm.state_omega_x_d_filter, y, index);
-	::_shared_::_deserialize_::assignElementsToMembers(csm.state_omega_y_d_filter, y, index);
-	::_shared_::_deserialize_::assignElementsToMembers(csm.state_omega_z_d_filter, y, index);
+	cim.filter_roll_d.linkStates(y, index);
+	cim.filter_pitch_d.linkStates(y, index);
+	cim.filter_omega_x_d.linkStates(y, index);
+	cim.filter_omega_y_d.linkStates(y, index);
+	cim.filter_omega_z_d.linkStates(y, index);
 	::_shared_::_deserialize_::assignElementsToMembers(csm.e_tran_pos_I, y, index);
 	::_shared_::_deserialize_::assignElementsToMembers(csm.e_tran_pos_ref_I, y, index);
 	::_shared_::_deserialize_::assignElementsToMembers(csm.x_tran_ref, y, index);
@@ -272,11 +280,11 @@ void mrac_omega::model(const _control_::rk4_array<double, NSI> &y, _control_::rk
 {
     //------------ Fill up the dy for integration  ------------//
     int index = 0;
-    ::_shared_::_serialize_::assignElementsToDxdt(cim.internal_state_roll_d_filter, dy, index);
-	::_shared_::_serialize_::assignElementsToDxdt(cim.internal_state_pitch_d_filter, dy, index);
-	::_shared_::_serialize_::assignElementsToDxdt(cim.internal_state_omega_x_d_filter, dy, index);
-	::_shared_::_serialize_::assignElementsToDxdt(cim.internal_state_omega_y_d_filter, dy, index);
-	::_shared_::_serialize_::assignElementsToDxdt(cim.internal_state_omega_z_d_filter, dy, index);
+    cim.filter_roll_d.writeStateDerivatives(dy, index);
+	cim.filter_pitch_d.writeStateDerivatives(dy, index);
+	cim.filter_omega_x_d.writeStateDerivatives(dy, index);
+	cim.filter_omega_y_d.writeStateDerivatives(dy, index);
+	cim.filter_omega_z_d.writeStateDerivatives(dy, index);
 	::_shared_::_serialize_::assignElementsToDxdt(cim.e_tran_pos, dy, index);
 	::_shared_::_serialize_::assignElementsToDxdt(cim.e_tran_pos_ref, dy, index);
 	::_shared_::_serialize_::assignElementsToDxdt(cim.x_tran_ref_dot, dy, index);
@@ -365,9 +373,9 @@ void mrac_omega::compute_translational_control_in_I()
 																				cip.sigma_r_translational,
 																				csm.K_hat_r_tran);
 
-	cim.Theta_hat_tran_dot = ::_shared_::_adaptive_laws_::AdaptiveLawDeadZoneEMod(cip.Gamma_Theta_tran,
+	cim.Theta_hat_tran_dot = ::_shared_::_adaptive_laws_::AdaptiveLawDeadZoneEMod(-cip.Gamma_Theta_tran,
 																				  cim.dead_zone_value_translational,
-																				  cim.augmented_outer_loop_regressor,
+																				  -cim.augmented_outer_loop_regressor,
 																				  e_transpose_p_b,
 																				  cip.sigma_Theta_translational,
 																				  csm.Theta_hat_tran);
@@ -419,32 +427,26 @@ void mrac_omega::compute_translational_control_in_I()
 // Compute the orientation commands and the desired total thrust
 void mrac_omega::compute_u1_eta_d()
 {
-	// Compute the virtual forces in J
+	// Compute the virtual forces in J (body frame), for logging
 	cim.mu_tran_J << cim.R_I_J * cim.mu_tran_I;
 
-	// Compute u1 - Total Thrust
-	cim.u(0) = sqrt(  pow(cim.mu_tran_J(0), 2)
-					+ pow(cim.mu_tran_J(1), 2)
-					+ pow(cim.mu_tran_J(2), 2));
+	// Compute u1 - Total Thrust, and the desired roll and pitch from the force in I and the desired yaw
+	const auto command = ::_shared_::_attitude_commands_::forceToEuler(cim.mu_tran_I,
+	                                                                  cim.eta_rot_d(2),
+	                                                                  cim.eta_rot_d(0),
+	                                                                  cim.eta_rot_d(1));
+	cim.u(0) = command.thrust;
+	cim.eta_rot_d(0) = command.roll;
+	cim.eta_rot_d(1) = command.pitch;
 
-	// Compute the desired roll
-	double r1 = cim.mu_tran_J(1) / cim.u(0);
-	cim.eta_rot_d(0) = atan2(r1, sqrt(1 - pow(r1,2)));
-
-	// Compute the desired pitch
-	cim.eta_rot_d(1) = atan2( -cim.mu_tran_J(0), -cim.mu_tran_J(2) );
-
-	// Compute the internal state for angular rates
-	cim.internal_state_roll_d_filter << A_filter_roll_ref * csm.state_roll_d_filter
-                                      + B_filter_roll_ref * cim.eta_rot_d(0);
-
-	cim.internal_state_pitch_d_filter << A_filter_pitch_ref * csm.state_pitch_d_filter
-                                       + B_filter_pitch_ref * cim.eta_rot_d(1);
+	// Feed the desired roll and pitch to their command filters
+	cim.filter_roll_d.update(cim.eta_rot_d(0));
+	cim.filter_pitch_d.update(cim.eta_rot_d(1));
 
 
 	// Compute the desired roll and pitch rates
-	cim.eta_rot_rate_d(0) = C_filter_roll_ref * csm.state_roll_d_filter;    
-	cim.eta_rot_rate_d(1) = C_filter_pitch_ref * csm.state_pitch_d_filter;	
+	cim.eta_rot_rate_d(0) = cim.filter_roll_d.getOutput();    
+	cim.eta_rot_rate_d(1) = cim.filter_pitch_d.getOutput();	
 
 	// Compute the Jacobian with the current orientation
 	cim.Jacobian = ::_shared_::_transformations_::jacobianMatrix(cim.eta_rot(0), cim.eta_rot(1));
@@ -452,20 +454,15 @@ void mrac_omega::compute_u1_eta_d()
 	// Compute the desired angular velocities
 	cim.omega_rot_d << cim.Jacobian * cim.eta_rot_rate_d;
 	
-	// Compute the internal state for angular accelration
-	cim.internal_state_omega_x_d_filter << A_filter_roll_dot_ref * csm.state_omega_x_d_filter
-																				+ B_filter_roll_dot_ref * cim.omega_rot_d(0);
-
-	cim.internal_state_omega_y_d_filter << A_filter_pitch_dot_ref * csm.state_omega_y_d_filter
-																				+ B_filter_pitch_dot_ref * cim.omega_rot_d(1);
-
-	cim.internal_state_omega_z_d_filter << A_filter_yaw_dot_ref * csm.state_omega_z_d_filter
-																				+ B_filter_yaw_dot_ref * cim.omega_rot_d(2);
+	// Feed the desired angular velocity to its command filters
+	cim.filter_omega_x_d.update(cim.omega_rot_d(0));
+	cim.filter_omega_y_d.update(cim.omega_rot_d(1));
+	cim.filter_omega_z_d.update(cim.omega_rot_d(2));
 
 	// Compute the desired angular acceleration
-	cim.alpha_rot_d(0) = C_filter_roll_dot_ref * csm.state_omega_x_d_filter;
-	cim.alpha_rot_d(1) = C_filter_pitch_dot_ref * csm.state_omega_y_d_filter;
-	cim.alpha_rot_d(2) = C_filter_yaw_dot_ref * csm.state_omega_z_d_filter;	
+	cim.alpha_rot_d(0) = cim.filter_omega_x_d.getOutput();
+	cim.alpha_rot_d(1) = cim.filter_omega_y_d.getOutput();
+	cim.alpha_rot_d(2) = cim.filter_omega_z_d.getOutput();	
 }
 
 // Compute the rotational control
@@ -522,9 +519,9 @@ void mrac_omega::compute_rotational_control()
 																				cip.sigma_r_rotational,
 																				csm.K_hat_r_rot);
 
-	cim.Theta_hat_rot_dot = ::_shared_::_adaptive_laws_::AdaptiveLawDeadZoneEMod(cip.Gamma_Theta_rot,
+	cim.Theta_hat_rot_dot = ::_shared_::_adaptive_laws_::AdaptiveLawDeadZoneEMod(-cip.Gamma_Theta_rot,
 																				  cim.dead_zone_value_rotational,
-																				  cim.augmented_inner_loop_regressor,
+																				  -cim.augmented_inner_loop_regressor,
 																				  e_transpose_p_b,
 																				  cip.sigma_Theta_rotational,
 																				  csm.Theta_hat_rot);	

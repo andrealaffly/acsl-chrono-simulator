@@ -228,6 +228,21 @@ inline void SIMULATOR_WARNING(const T1& str, const T2& value)
   std::cout << COLOR_ORANGE << "[WARN] [--ACSL SIMULATOR--] " << str << " " << value << " " << COLOR_RESET << std::endl;
 }
 
+// Throttled string and another data type as a warning
+template <typename T1, typename T2>
+inline void SIMULATOR_WARNING(const T1& str, const T2& value, int throttle_interval_ms)
+{
+  static auto last_time = std::chrono::steady_clock::now() - std::chrono::milliseconds(throttle_interval_ms);
+  auto now = std::chrono::steady_clock::now();
+  auto duration = std::chrono::duration_cast<std::chrono::milliseconds>(now - last_time).count();
+
+  if (duration >= throttle_interval_ms)
+  {
+    std::cout << COLOR_ORANGE << "[WARN] [--ACSL SIMULATOR--] " << str << " " << value << " " << COLOR_RESET << std::endl;
+    last_time = now;
+  }
+}
+
 } // namespace _message_
 
 } // namespace _acsl_

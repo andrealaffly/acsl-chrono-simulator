@@ -112,11 +112,6 @@ struct controller_internal_parameters {
 struct controller_integrated_state_members {
     Eigen::Matrix<double, 3, 1> e_tran_pos_I;           // Translational integral error
     Eigen::Matrix<double, 3, 1> e_rot_eta_I;            // Integral error in Euler Angles
-    Eigen::Matrix<double, 2, 1> state_roll_d_filter;    // States for filter
-    Eigen::Matrix<double, 2, 1> state_pitch_d_filter;   // States for filter
-    Eigen::Matrix<double, 2, 1> state_omega_x_d_filter; // States for filter
-    Eigen::Matrix<double, 2, 1> state_omega_y_d_filter; // States for filter
-    Eigen::Matrix<double, 2, 1> state_omega_z_d_filter; // States for filter
 	Eigen::Matrix<double, 3, 1> e_tran_pos_ref_I;		// Translational Integral error (reference model - user cmd)
 	Eigen::Matrix<double, 6, 1> x_tran_ref;				// Reference model in I
 	Eigen::Matrix<double, 6, 3> K_hat_x_tran;			// Translational Adaptive gains for x
@@ -160,11 +155,12 @@ struct controller_internal_members {
     Eigen::Matrix<double, 8, 1> Thrust;                            // Newtons
     Eigen::Matrix<double, 8, 1> Sat_Thrust;                        // Saturated thrust 
     Eigen::Quaterniond q;                                          // Quaternion
-    Eigen::Matrix<double, 2, 1> internal_state_roll_d_filter;      // Internal States for filter
-    Eigen::Matrix<double, 2, 1> internal_state_pitch_d_filter;     // Internal States for filter
-    Eigen::Matrix<double, 2, 1> internal_state_omega_x_d_filter;   // Internal States for filter
-    Eigen::Matrix<double, 2, 1> internal_state_omega_y_d_filter;   // Internal States for filter
-    Eigen::Matrix<double, 2, 1> internal_state_omega_z_d_filter;   // Internal States for filter
+    // Command filters
+    ::_shared_::_command_filters_::CommandFilter filter_omega_x_d; // Command filter, input omega_rot_d(0)
+    ::_shared_::_command_filters_::CommandFilter filter_omega_y_d; // Command filter, input omega_rot_d(1)
+    ::_shared_::_command_filters_::CommandFilter filter_omega_z_d; // Command filter, input omega_rot_d(2)
+    ::_shared_::_command_filters_::CommandFilter filter_pitch_d; // Command filter, input eta_rot_d(1)
+    ::_shared_::_command_filters_::CommandFilter filter_roll_d; // Command filter, input eta_rot_d(0)
     double alg_duration;                                           // Control execution duration
     std::chrono::high_resolution_clock::time_point alg_start_time; // Algorithm Start timepoint
     std::chrono::high_resolution_clock::time_point alg_end_time;   // Algorithm End timepoint
