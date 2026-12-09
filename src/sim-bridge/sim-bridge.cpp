@@ -546,7 +546,6 @@ void simbridge::UpdateVisualizationSystemIrrlicht()
         {
             return;  // Not time to render yet — skip this call, physics still steps normally elsewhere
         }
-        const double cam_dt = current_time - this->m_last_render_time;  // Simulated time since the last rendered frame
         this->m_last_render_time = current_time;
 
         // --------------------------------------------------------------------
@@ -630,7 +629,7 @@ void simbridge::UpdateVisualizationSystemIrrlicht()
         // --------------------------------------------------------------------
         if (!this->m_sys.GetVisConfig().enable_static_cam)
         {
-            this->m_sys.GetCamera()->Update(cam_dt);
+            this->m_sys.GetCamera()->Update(this->m_render_period);
             this->m_sys.GetVisionSystemIrr().GetActiveCamera()->setPosition(
                 irr::core::vector3dfCH(this->m_sys.GetCamera()->GetCameraPos()));
             this->m_sys.GetVisionSystemIrr().GetActiveCamera()->setTarget(
@@ -660,7 +659,6 @@ void simbridge::UpdateVisualizationSystemVulkan()
         {
             return;  // Not time to render yet — skip this call, physics still steps normally elsewhere
         }
-        const double cam_dt = current_time - this->m_last_render_time;  // Simulated time since the last rendered frame
         this->m_last_render_time = current_time;
 
         // --------------------------------------------------------------------
@@ -731,7 +729,7 @@ void simbridge::UpdateVisualizationSystemVulkan()
         // --------------------------------------------------------------------
         if (!this->m_sys.GetVisConfig().enable_static_cam)
         {
-            this->m_sys.GetCamera()->Update(cam_dt);
+            this->m_sys.GetCamera()->Update(this->m_render_period);
             this->m_sys.GetVisionSystemVsg().SetCameraPosition(this->m_sys.GetCamera()->GetCameraPos());
             this->m_sys.GetVisionSystemVsg().SetCameraTarget(this->m_sys.GetCamera()->GetTargetPos());
         }

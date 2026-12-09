@@ -47,6 +47,20 @@ namespace _qrbp_
 namespace _mrac_observer_
 {
 
+namespace {
+
+// Ball projection of an adaptive gain derivative, recording whether the projection was active
+template <typename Gain, typename GainDot>
+inline void projectGainDerivative(const Gain& gain, GainDot& gain_dot, const double x_max, const double epsilon,
+                                  bool& activated)
+{
+    const auto output = ::_shared_::_projection_operator_::_ball_::projectionMatrix(gain, gain_dot, x_max, epsilon);
+    gain_dot = output.projected_matrix;
+    activated = output.projection_operator_activated;
+}
+
+} // namespace
+
 // -------------------------------------------------------------------------
 // Constructor Implementation:
 //   - Calls the base (controller_base) constructor and passes 
@@ -188,9 +202,20 @@ void mrac_observer::init(){
 	// Reading in the parameters
 	read_params("../chrono-assets/parameters/qrbp/MRAC_OBSERVER/gains_MRAC_OBSERVER.json");
 
+	// Command filters
+	cim.filter_omega_x_d.setMatrices(A_filter_roll_dot_ref, B_filter_roll_dot_ref, C_filter_roll_dot_ref);
+	cim.filter_omega_y_d.setMatrices(A_filter_pitch_dot_ref, B_filter_pitch_dot_ref, C_filter_pitch_dot_ref);
+	cim.filter_omega_z_d.setMatrices(A_filter_yaw_dot_ref, B_filter_yaw_dot_ref, C_filter_yaw_dot_ref);
+	cim.filter_pitch_d.setMatrices(A_filter_pitch_ref, B_filter_pitch_ref, C_filter_pitch_ref);
+	cim.filter_roll_d.setMatrices(A_filter_roll_ref, B_filter_roll_ref, C_filter_roll_ref);
+
+	// Desired attitude starts at zero so forceToEuler has a defined fallback on the first call
+	cim.eta_rot_d.setZero();
+
 	// Set the inital conditions
     y.fill(0.0);
     dy.fill(0.0);
+    y_est.fill(0.0);
 
 	// Setup the logging 
 	InitiateLogging();
@@ -237,68 +262,9 @@ void mrac_observer::init(){
 	// Solve the continuous Lyapunov eequation to compute P_rotational
 	cip.P_rot = ::_lyapunov_solver_::RealContinuousLyapunovEquation(cip.A_ref_rot, cip.Q_rot);
 
-    // Initiate the gain matrices
-    osm.K_hat_y_mrao << oip.K_ye_observer;
-    osm.K_hat_y_2l_mrao << oip.K_ye_observer;
-    osm.K_hat_y_vs_mrao << oip.K_ye_observer;
-    osm.K_hat_y_vs_2l_mrao << oip.K_ye_observer;
-
-    osm.Theta_hat_mrao << oip.Theta_e_observer;
-    osm.Theta_hat_2l_mrao << oip.Theta_e_observer;
-    osm.Theta_hat_vs_mrao << oip.Theta_e_observer;
-    osm.Theta_hat_vs_2l_mrao << oip.Theta_e_observer;
-
-    osm.K_hat_g_y_2l_mrao << oip.K_gye_observer;
-    osm.K_hat_g_y_vs_2l_mrao << oip.K_gye_observer;
-
-    // Initiate the rk4 vector for the corresponding gain matrices for the observer
-    int index = 238;
-    ::_shared_::_serialize_::assignElementsToDxdt(oip.K_ye_observer, this->y, index);       // For MRAO
-    ::_shared_::_serialize_::assignElementsToDxdt(oip.K_ye_observer, this->y, index);       // For 2L MRAO
-    ::_shared_::_serialize_::assignElementsToDxdt(oip.K_ye_observer, this->y, index);       // For VS MRAO
-    ::_shared_::_serialize_::assignElementsToDxdt(oip.K_ye_observer, this->y, index);       // For VS 2L MRAO
-
-    ::_shared_::_serialize_::assignElementsToDxdt(oip.Theta_e_observer, this->y, index);    // For MRAO
-    ::_shared_::_serialize_::assignElementsToDxdt(oip.Theta_e_observer, this->y, index);    // For 2L MRAO
-    ::_shared_::_serialize_::assignElementsToDxdt(oip.Theta_e_observer, this->y, index);    // For VS MRAO
-    ::_shared_::_serialize_::assignElementsToDxdt(oip.Theta_e_observer, this->y, index);    // For VS 2L MRAO
-
-    ::_shared_::_serialize_::assignElementsToDxdt(oip.K_gye_observer, this->y, index);      // For 2L MRAO
-    ::_shared_::_serialize_::assignElementsToDxdt(oip.K_gye_observer, this->y, index);      // For VS 2L MRAO
-    
     // DISPLAY A DEBUG MESSAGE
     _message_::SIMULATOR_INFO("[SIMCTL]: INITIAL PARAMETERS COMPUTED FOR MRAC OBSERVER");
 
-    // Initiate the gain matrices
-    dsm.K_hat_y_mrad << dip.K_ye_diff;
-    dsm.K_hat_y_2l_mrad << dip.K_ye_diff;
-    dsm.K_hat_y_vs_mrad << dip.K_ye_diff;
-    dsm.K_hat_y_vs_2l_mrad << dip.K_ye_diff;
-
-    dsm.Theta_hat_mrad << dip.Theta_e_diff;
-    dsm.Theta_hat_2l_mrad << dip.Theta_e_diff;
-    dsm.Theta_hat_vs_mrad << dip.Theta_e_diff;
-    dsm.Theta_hat_vs_2l_mrad << dip.Theta_e_diff;
-
-    dsm.K_hat_g_y_2l_mrad << dip.K_gye_diff;
-    dsm.K_hat_g_y_vs_2l_mrad << dip.K_gye_diff;
-
-    // Initate the rk4 vector for the differentiator gain matrices
-    index = 379;
-    ::_shared_::_serialize_::assignElementsToDxdt(dip.K_ye_diff, this->y, index);       // For MRAD
-    ::_shared_::_serialize_::assignElementsToDxdt(dip.K_ye_diff, this->y, index);       // For 2L MRAD
-    ::_shared_::_serialize_::assignElementsToDxdt(dip.K_ye_diff, this->y, index);       // For VS MRAD
-    ::_shared_::_serialize_::assignElementsToDxdt(dip.K_ye_diff, this->y, index);       // For VS 2L MRAD
-
-    ::_shared_::_serialize_::assignElementsToDxdt(dip.Theta_e_diff, this->y, index);    // For MRAD
-    ::_shared_::_serialize_::assignElementsToDxdt(dip.Theta_e_diff, this->y, index);    // For 2L MRAD
-    ::_shared_::_serialize_::assignElementsToDxdt(dip.Theta_e_diff, this->y, index);    // For VS MRAD
-    ::_shared_::_serialize_::assignElementsToDxdt(dip.Theta_e_diff, this->y, index);    // For VS 2L MRAD
-
-    ::_shared_::_serialize_::assignElementsToDxdt(dip.K_gye_diff, this->y, index);      // For 2L MRAD
-    ::_shared_::_serialize_::assignElementsToDxdt(dip.K_gye_diff, this->y, index);      // For VS 2L MRAD
-
-    // DISPLAY A DEBUG MESSAGE
     _message_::SIMULATOR_INFO("[SIMCTL]: INITIAL PARAMETERS COMPUTED FOR MRAD DIFFERENTIATOR");
 }
 
@@ -334,10 +300,8 @@ void mrac_observer::update( double time,
     cim.omega_rot << w_x, w_y, w_z;
 
     // Assign the quaternions
-    cim.q.w() = q0;
-    cim.q.z() = q1;
-    cim.q.y() = q2;
-    cim.q.z() = q3;
+    // Eigen's constructor takes (w, x, y, z); q0 is the scalar part
+    cim.q = Eigen::Quaterniond(q0, q1, q2, q3);
 
     // 2. Get the reference trajectory ---------------------------------------------
     m_traj.UpdateModule(time);
@@ -360,64 +324,21 @@ void mrac_observer::update( double time,
     // 5. Compute the body velocities in the quadcopter frame from the inertial velocities
     cim.x_tran_vel_J = cim.R_I_J * cim.x_tran_vel;
 
-    // 6. Assign the values from the integrator ------------------------------------
-    assign_from_rk4();
-
-    // 7. Finally, Initialize the observer's estimated state vector --------------
-    if(!oim.first_run_observer) {
-        // Initiate the x_hat vector 
-        osm.x_hat_mrao << cim.x_tran;
-        osm.x_hat_2l_mrao << cim.x_tran;
-        osm.x_hat_vs_mrao << cim.x_tran;
-        osm.x_hat_vs_2l_mrao << cim.x_tran;
-
-        // Initiate the corresponding rk4 vector 
-        int index = 202; // For MRAO states
-        ::_shared_::_serialize_::assignElementsToDxdt(cim.x_tran, this->y, index);
-        index = 208;     // For 2L MRAO states
-        ::_shared_::_serialize_::assignElementsToDxdt(cim.x_tran, this->y, index);
-        index = 214;     // For VS MRAO states
-        ::_shared_::_serialize_::assignElementsToDxdt(cim.x_tran, this->y, index);
-        index = 220;     // For VS 2L MRAO states
-        ::_shared_::_serialize_::assignElementsToDxdt(cim.x_tran, this->y, index);
-        _message_::SIMULATOR_INFO("[SIMCTL]: INITIAL X HAT VECTOR SET FOR OBSERVER");
-        
-        // Set the initialization condition to true
-        oim.first_run_observer = true;
-    }
-
-    // 8. Finally, Initalize the differentiator's estimated state vector --------------
-    if(!dim.first_run_differentiator) {
-        // Initiate the x_hat vector
-        dsm.x_hat_mrad.setZero(dsm.x_hat_mrad.size());
-        dsm.x_hat_2l_mrad.setZero(dsm.x_hat_2l_mrad.size());
-        dsm.x_hat_vs_mrad.setZero(dsm.x_hat_vs_mrad.size());
-        dsm.x_hat_vs_2l_mrad.setZero(dsm.x_hat_vs_2l_mrad.size());
-
-        // Build 6x1 vector [eta_rot; eta_rot]
-        Eigen::Matrix<double, 6, 1> zero_vec;
-        zero_vec << cim.eta_rot, cim.eta_rot;
-
-        // Initiate the corresponding rk4 vector
-        int index = 343; // For MRAD states
-        ::_shared_::_serialize_::assignElementsToDxdt(zero_vec, this->y, index);
-        index = 349; // For 2L MRAD states
-        ::_shared_::_serialize_::assignElementsToDxdt(zero_vec, this->y, index);
-        index = 355; // For VS MRAD states
-        ::_shared_::_serialize_::assignElementsToDxdt(zero_vec, this->y, index);
-        index = 361; // For VS 2L MRAD states
-        ::_shared_::_serialize_::assignElementsToDxdt(zero_vec, this->y, index);
-        _message_::SIMULATOR_INFO("[SIMCTL]: INITIAL X HAT VECTOR SET FOR DIFFERENTIATOR");
-
-        // Set the initialization condition to true
-        dim.first_run_differentiator = true;
-    }
-
-    // 9. Compute the inverse jacobian for the Euler angles -------------------------------
+    // 6. Compute the Euler angle rates from the angular velocity, logged as the reference for the differentiators
     cim.Jacobian_inv = ::_shared_::_transformations_::jacobianMatrixInverse(cim.eta_rot(0), cim.eta_rot(1));
-
-    // 10. Compute the angular rates from angular velocity --------------------------------
     cim.eta_rot_rate = cim.Jacobian_inv * cim.omega_rot;
+
+    // 7. Unwrap the yaw, so that the differentiator estimates do not jump at +-pi
+    cim.eta_rot_unwrapped << cim.eta_rot(0), cim.eta_rot(1), ::_shared_::_compute_::unwrapPsiSimple(cim.eta_rot(2), psiState);
+
+    // 8. Assign the values from the integrators ------------------------------------
+    assign_from_rk4();
+    unpack_estimator_states(y_est, osm, dsm);
+
+    // 9. On the first update, start the observers and differentiators at the measured states
+    if (!estimators_initialized) {
+        initialize_estimators();
+    }
 }
 
 // Function to assign elements from the rk4 integrator
@@ -425,11 +346,11 @@ void mrac_observer::assign_from_rk4()
 {
     //------------ assign elements of the controller after integration ------------//
     int index = 0;
-	::_shared_::_deserialize_::assignElementsToMembers(csm.state_roll_d_filter, y, index);
-	::_shared_::_deserialize_::assignElementsToMembers(csm.state_pitch_d_filter, y, index);
-	::_shared_::_deserialize_::assignElementsToMembers(csm.state_omega_x_d_filter, y, index);
-	::_shared_::_deserialize_::assignElementsToMembers(csm.state_omega_y_d_filter, y, index);
-	::_shared_::_deserialize_::assignElementsToMembers(csm.state_omega_z_d_filter, y, index);
+	cim.filter_roll_d.linkStates(y, index);
+	cim.filter_pitch_d.linkStates(y, index);
+	cim.filter_omega_x_d.linkStates(y, index);
+	cim.filter_omega_y_d.linkStates(y, index);
+	cim.filter_omega_z_d.linkStates(y, index);
 	::_shared_::_deserialize_::assignElementsToMembers(csm.e_tran_pos_I, y, index);
 	::_shared_::_deserialize_::assignElementsToMembers(csm.e_tran_pos_ref_I, y, index);
 	::_shared_::_deserialize_::assignElementsToMembers(csm.x_tran_ref, y, index);
@@ -442,65 +363,216 @@ void mrac_observer::assign_from_rk4()
 	::_shared_::_deserialize_::assignElementsToMembers(csm.K_hat_x_rot, y, index);
 	::_shared_::_deserialize_::assignElementsToMembers(csm.K_hat_r_rot, y, index);
 	::_shared_::_deserialize_::assignElementsToMembers(csm.Theta_hat_rot, y, index);
-    
-    //------------ assign elements of the observer after integration  ------------//
-    ::_shared_::_deserialize_::assignElementsToMembers(osm.x_hat_mrao, y, index);
-    ::_shared_::_deserialize_::assignElementsToMembers(osm.x_hat_2l_mrao, y, index);
-    ::_shared_::_deserialize_::assignElementsToMembers(osm.x_hat_vs_mrao, y, index);
-    ::_shared_::_deserialize_::assignElementsToMembers(osm.x_hat_vs_2l_mrao, y, index);
 
-    ::_shared_::_deserialize_::assignElementsToMembers(osm.eta_2l_mrao, y, index);
-    ::_shared_::_deserialize_::assignElementsToMembers(osm.eta_vs_2l_mrao, y, index);
-    
-    ::_shared_::_deserialize_::assignElementsToMembers(osm.K_hat_y_mrao, y, index);
-    ::_shared_::_deserialize_::assignElementsToMembers(osm.K_hat_y_2l_mrao, y, index);
-    ::_shared_::_deserialize_::assignElementsToMembers(osm.K_hat_y_vs_mrao, y, index);
-    ::_shared_::_deserialize_::assignElementsToMembers(osm.K_hat_y_vs_2l_mrao, y, index);
-
-    ::_shared_::_deserialize_::assignElementsToMembers(osm.Theta_hat_mrao, y, index);    
-    ::_shared_::_deserialize_::assignElementsToMembers(osm.Theta_hat_2l_mrao, y, index);
-    ::_shared_::_deserialize_::assignElementsToMembers(osm.Theta_hat_vs_mrao, y, index);    
-    ::_shared_::_deserialize_::assignElementsToMembers(osm.Theta_hat_vs_2l_mrao, y, index);
-
-    ::_shared_::_deserialize_::assignElementsToMembers(osm.K_hat_g_y_2l_mrao, y, index);
-    ::_shared_::_deserialize_::assignElementsToMembers(osm.K_hat_g_y_vs_2l_mrao, y, index);
-
-    //------------ assign elements of the differentiator after integration  ------------//
-    ::_shared_::_deserialize_::assignElementsToMembers(dsm.int_euler_angles, y, index);
-
-    ::_shared_::_deserialize_::assignElementsToMembers(dsm.x_hat_mrad, y, index);
-    ::_shared_::_deserialize_::assignElementsToMembers(dsm.x_hat_2l_mrad, y, index);
-    ::_shared_::_deserialize_::assignElementsToMembers(dsm.x_hat_vs_mrad, y, index);
-    ::_shared_::_deserialize_::assignElementsToMembers(dsm.x_hat_vs_2l_mrad, y, index);
-
-    ::_shared_::_deserialize_::assignElementsToMembers(dsm.eta_2l_mrad, y, index);
-    ::_shared_::_deserialize_::assignElementsToMembers(dsm.eta_vs_2l_mrad, y, index);
-    
-    ::_shared_::_deserialize_::assignElementsToMembers(dsm.K_hat_y_mrad, y, index);
-    ::_shared_::_deserialize_::assignElementsToMembers(dsm.K_hat_y_2l_mrad, y, index);
-    ::_shared_::_deserialize_::assignElementsToMembers(dsm.K_hat_y_vs_mrad, y, index);
-    ::_shared_::_deserialize_::assignElementsToMembers(dsm.K_hat_y_vs_2l_mrad, y, index);
-
-    ::_shared_::_deserialize_::assignElementsToMembers(dsm.Theta_hat_mrad, y, index);    
-    ::_shared_::_deserialize_::assignElementsToMembers(dsm.Theta_hat_2l_mrad, y, index);
-    ::_shared_::_deserialize_::assignElementsToMembers(dsm.Theta_hat_vs_mrad, y, index);    
-    ::_shared_::_deserialize_::assignElementsToMembers(dsm.Theta_hat_vs_2l_mrad, y, index);
-
-    ::_shared_::_deserialize_::assignElementsToMembers(dsm.K_hat_g_y_2l_mrad, y, index);
-    ::_shared_::_deserialize_::assignElementsToMembers(dsm.K_hat_g_y_vs_2l_mrad, y, index);
-    
 }
+
+// Function to start the observers and differentiators, once, on the first update
+void mrac_observer::initialize_estimators()
+{
+    // Observers start at the measured position and velocity, with the initial gains
+    osm.x_hat_mrao = cim.x_tran;
+    osm.x_hat_2l_mrao = cim.x_tran;
+    osm.x_hat_vs_mrao = cim.x_tran;
+    osm.x_hat_vs_2l_mrao = cim.x_tran;
+    osm.eta_2l_mrao.setZero();
+    osm.eta_vs_2l_mrao.setZero();
+    osm.K_hat_y_mrao = oip.K_ye_observer;
+    osm.K_hat_y_2l_mrao = oip.K_ye_observer;
+    osm.K_hat_y_vs_mrao = oip.K_ye_observer;
+    osm.K_hat_y_vs_2l_mrao = oip.K_ye_observer;
+    osm.Theta_hat_mrao = oip.Theta_e_observer;
+    osm.Theta_hat_2l_mrao = oip.Theta_e_observer;
+    osm.Theta_hat_vs_mrao = oip.Theta_e_observer;
+    osm.Theta_hat_vs_2l_mrao = oip.Theta_e_observer;
+    osm.K_hat_g_y_2l_mrao = oip.K_gye_observer;
+    osm.K_hat_g_y_vs_2l_mrao = oip.K_gye_observer;
+
+    // Differentiators start at the measured states [int eta; eta], whose integral is zero at the start
+    Eigen::Matrix<double, 6, 1> z_initial;
+    z_initial << Eigen::Vector3d::Zero(), cim.eta_rot;
+
+    dsm.int_euler_angles.setZero();
+    dsm.x_hat_mrad = z_initial;
+    dsm.x_hat_2l_mrad = z_initial;
+    dsm.x_hat_vs_mrad = z_initial;
+    dsm.x_hat_vs_2l_mrad = z_initial;
+    dsm.eta_2l_mrad.setZero();
+    dsm.eta_vs_2l_mrad.setZero();
+    dsm.K_hat_y_mrad = dip.K_ye_diff;
+    dsm.K_hat_y_2l_mrad = dip.K_ye_diff;
+    dsm.K_hat_y_vs_mrad = dip.K_ye_diff;
+    dsm.K_hat_y_vs_2l_mrad = dip.K_ye_diff;
+    dsm.Theta_hat_mrad = dip.Theta_e_diff;
+    dsm.Theta_hat_2l_mrad = dip.Theta_e_diff;
+    dsm.Theta_hat_vs_mrad = dip.Theta_e_diff;
+    dsm.Theta_hat_vs_2l_mrad = dip.Theta_e_diff;
+    dsm.K_hat_g_y_2l_mrad = dip.K_gye_diff;
+    dsm.K_hat_g_y_vs_2l_mrad = dip.K_gye_diff;
+
+    // Write the initial states into the observer and differentiator state vector
+    pack_estimator_states(osm, dsm, y_est);
+
+    estimators_initialized = true;
+}
+
+// Function to read the observer and differentiator states from their state vector
+void mrac_observer::unpack_estimator_states(_control_::rk4_array<double, NSE>& y, observer_integrated_state_members& o,
+                                            differentiator_integrated_state_members& d)
+{
+    int index = 0;
+    ::_shared_::_deserialize_::assignElementsToMembers(o.x_hat_mrao, y, index);
+    ::_shared_::_deserialize_::assignElementsToMembers(o.x_hat_2l_mrao, y, index);
+    ::_shared_::_deserialize_::assignElementsToMembers(o.x_hat_vs_mrao, y, index);
+    ::_shared_::_deserialize_::assignElementsToMembers(o.x_hat_vs_2l_mrao, y, index);
+    ::_shared_::_deserialize_::assignElementsToMembers(o.eta_2l_mrao, y, index);
+    ::_shared_::_deserialize_::assignElementsToMembers(o.eta_vs_2l_mrao, y, index);
+    ::_shared_::_deserialize_::assignElementsToMembers(o.K_hat_y_mrao, y, index);
+    ::_shared_::_deserialize_::assignElementsToMembers(o.K_hat_y_2l_mrao, y, index);
+    ::_shared_::_deserialize_::assignElementsToMembers(o.K_hat_y_vs_mrao, y, index);
+    ::_shared_::_deserialize_::assignElementsToMembers(o.K_hat_y_vs_2l_mrao, y, index);
+    ::_shared_::_deserialize_::assignElementsToMembers(o.Theta_hat_mrao, y, index);
+    ::_shared_::_deserialize_::assignElementsToMembers(o.Theta_hat_2l_mrao, y, index);
+    ::_shared_::_deserialize_::assignElementsToMembers(o.Theta_hat_vs_mrao, y, index);
+    ::_shared_::_deserialize_::assignElementsToMembers(o.Theta_hat_vs_2l_mrao, y, index);
+    ::_shared_::_deserialize_::assignElementsToMembers(o.K_hat_g_y_2l_mrao, y, index);
+    ::_shared_::_deserialize_::assignElementsToMembers(o.K_hat_g_y_vs_2l_mrao, y, index);
+    ::_shared_::_deserialize_::assignElementsToMembers(d.int_euler_angles, y, index);
+    ::_shared_::_deserialize_::assignElementsToMembers(d.x_hat_mrad, y, index);
+    ::_shared_::_deserialize_::assignElementsToMembers(d.x_hat_2l_mrad, y, index);
+    ::_shared_::_deserialize_::assignElementsToMembers(d.x_hat_vs_mrad, y, index);
+    ::_shared_::_deserialize_::assignElementsToMembers(d.x_hat_vs_2l_mrad, y, index);
+    ::_shared_::_deserialize_::assignElementsToMembers(d.eta_2l_mrad, y, index);
+    ::_shared_::_deserialize_::assignElementsToMembers(d.eta_vs_2l_mrad, y, index);
+    ::_shared_::_deserialize_::assignElementsToMembers(d.K_hat_y_mrad, y, index);
+    ::_shared_::_deserialize_::assignElementsToMembers(d.K_hat_y_2l_mrad, y, index);
+    ::_shared_::_deserialize_::assignElementsToMembers(d.K_hat_y_vs_mrad, y, index);
+    ::_shared_::_deserialize_::assignElementsToMembers(d.K_hat_y_vs_2l_mrad, y, index);
+    ::_shared_::_deserialize_::assignElementsToMembers(d.Theta_hat_mrad, y, index);
+    ::_shared_::_deserialize_::assignElementsToMembers(d.Theta_hat_2l_mrad, y, index);
+    ::_shared_::_deserialize_::assignElementsToMembers(d.Theta_hat_vs_mrad, y, index);
+    ::_shared_::_deserialize_::assignElementsToMembers(d.Theta_hat_vs_2l_mrad, y, index);
+    ::_shared_::_deserialize_::assignElementsToMembers(d.K_hat_g_y_2l_mrad, y, index);
+    ::_shared_::_deserialize_::assignElementsToMembers(d.K_hat_g_y_vs_2l_mrad, y, index);
+}
+
+// Function to write the observer and differentiator states into their state vector, in the order unpack reads them
+void mrac_observer::pack_estimator_states(observer_integrated_state_members& o,
+                                          differentiator_integrated_state_members& d, _control_::rk4_array<double, NSE>& y)
+{
+    int index = 0;
+    ::_shared_::_serialize_::assignElementsToDxdt(o.x_hat_mrao, y, index);
+    ::_shared_::_serialize_::assignElementsToDxdt(o.x_hat_2l_mrao, y, index);
+    ::_shared_::_serialize_::assignElementsToDxdt(o.x_hat_vs_mrao, y, index);
+    ::_shared_::_serialize_::assignElementsToDxdt(o.x_hat_vs_2l_mrao, y, index);
+    ::_shared_::_serialize_::assignElementsToDxdt(o.eta_2l_mrao, y, index);
+    ::_shared_::_serialize_::assignElementsToDxdt(o.eta_vs_2l_mrao, y, index);
+    ::_shared_::_serialize_::assignElementsToDxdt(o.K_hat_y_mrao, y, index);
+    ::_shared_::_serialize_::assignElementsToDxdt(o.K_hat_y_2l_mrao, y, index);
+    ::_shared_::_serialize_::assignElementsToDxdt(o.K_hat_y_vs_mrao, y, index);
+    ::_shared_::_serialize_::assignElementsToDxdt(o.K_hat_y_vs_2l_mrao, y, index);
+    ::_shared_::_serialize_::assignElementsToDxdt(o.Theta_hat_mrao, y, index);
+    ::_shared_::_serialize_::assignElementsToDxdt(o.Theta_hat_2l_mrao, y, index);
+    ::_shared_::_serialize_::assignElementsToDxdt(o.Theta_hat_vs_mrao, y, index);
+    ::_shared_::_serialize_::assignElementsToDxdt(o.Theta_hat_vs_2l_mrao, y, index);
+    ::_shared_::_serialize_::assignElementsToDxdt(o.K_hat_g_y_2l_mrao, y, index);
+    ::_shared_::_serialize_::assignElementsToDxdt(o.K_hat_g_y_vs_2l_mrao, y, index);
+    ::_shared_::_serialize_::assignElementsToDxdt(d.int_euler_angles, y, index);
+    ::_shared_::_serialize_::assignElementsToDxdt(d.x_hat_mrad, y, index);
+    ::_shared_::_serialize_::assignElementsToDxdt(d.x_hat_2l_mrad, y, index);
+    ::_shared_::_serialize_::assignElementsToDxdt(d.x_hat_vs_mrad, y, index);
+    ::_shared_::_serialize_::assignElementsToDxdt(d.x_hat_vs_2l_mrad, y, index);
+    ::_shared_::_serialize_::assignElementsToDxdt(d.eta_2l_mrad, y, index);
+    ::_shared_::_serialize_::assignElementsToDxdt(d.eta_vs_2l_mrad, y, index);
+    ::_shared_::_serialize_::assignElementsToDxdt(d.K_hat_y_mrad, y, index);
+    ::_shared_::_serialize_::assignElementsToDxdt(d.K_hat_y_2l_mrad, y, index);
+    ::_shared_::_serialize_::assignElementsToDxdt(d.K_hat_y_vs_mrad, y, index);
+    ::_shared_::_serialize_::assignElementsToDxdt(d.K_hat_y_vs_2l_mrad, y, index);
+    ::_shared_::_serialize_::assignElementsToDxdt(d.Theta_hat_mrad, y, index);
+    ::_shared_::_serialize_::assignElementsToDxdt(d.Theta_hat_2l_mrad, y, index);
+    ::_shared_::_serialize_::assignElementsToDxdt(d.Theta_hat_vs_mrad, y, index);
+    ::_shared_::_serialize_::assignElementsToDxdt(d.Theta_hat_vs_2l_mrad, y, index);
+    ::_shared_::_serialize_::assignElementsToDxdt(d.K_hat_g_y_2l_mrad, y, index);
+    ::_shared_::_serialize_::assignElementsToDxdt(d.K_hat_g_y_vs_2l_mrad, y, index);
+}
+
+// Observer and differentiator model. Unlike the controller model, the derivatives are evaluated at each Runge-Kutta
+// stage from the stage states; the measurements and the control input are held over the step
+void mrac_observer::estimator_model(const _control_::rk4_array<double, NSE> &y, _control_::rk4_array<double, NSE> &dy,
+                                    [[maybe_unused]] const double t)
+{
+    // States at this stage
+    _control_::rk4_array<double, NSE> y_stage = y;
+    observer_integrated_state_members osm_stage;
+    differentiator_integrated_state_members dsm_stage;
+    unpack_estimator_states(y_stage, osm_stage, dsm_stage);
+
+    // Derivatives at this stage
+    observer_internal_members oim_stage;
+    differentiator_internal_members dim_stage;
+    observe_outerloop(osm_stage, oim_stage);
+    differentiate_innerloop(dsm_stage, dim_stage);
+
+    //------------ Fill up the dy for integration, in the order unpack reads the states  ------------//
+    int index = 0;
+    ::_shared_::_serialize_::assignElementsToDxdt(oim_stage.x_hat_mrao_dot, dy, index);
+    ::_shared_::_serialize_::assignElementsToDxdt(oim_stage.x_hat_2l_mrao_dot, dy, index);
+    ::_shared_::_serialize_::assignElementsToDxdt(oim_stage.x_hat_vs_mrao_dot, dy, index);
+    ::_shared_::_serialize_::assignElementsToDxdt(oim_stage.x_hat_vs_2l_mrao_dot, dy, index);
+    ::_shared_::_serialize_::assignElementsToDxdt(oim_stage.eta_2l_mrao_dot, dy, index);
+    ::_shared_::_serialize_::assignElementsToDxdt(oim_stage.eta_vs_2l_mrao_dot, dy, index);
+    ::_shared_::_serialize_::assignElementsToDxdt(oim_stage.K_hat_y_mrao_dot, dy, index);
+    ::_shared_::_serialize_::assignElementsToDxdt(oim_stage.K_hat_y_2l_mrao_dot, dy, index);
+    ::_shared_::_serialize_::assignElementsToDxdt(oim_stage.K_hat_y_vs_mrao_dot, dy, index);
+    ::_shared_::_serialize_::assignElementsToDxdt(oim_stage.K_hat_y_vs_2l_mrao_dot, dy, index);
+    ::_shared_::_serialize_::assignElementsToDxdt(oim_stage.Theta_hat_mrao_dot, dy, index);
+    ::_shared_::_serialize_::assignElementsToDxdt(oim_stage.Theta_hat_2l_mrao_dot, dy, index);
+    ::_shared_::_serialize_::assignElementsToDxdt(oim_stage.Theta_hat_vs_mrao_dot, dy, index);
+    ::_shared_::_serialize_::assignElementsToDxdt(oim_stage.Theta_hat_vs_2l_mrao_dot, dy, index);
+    ::_shared_::_serialize_::assignElementsToDxdt(oim_stage.K_hat_g_y_2l_mrao_dot, dy, index);
+    ::_shared_::_serialize_::assignElementsToDxdt(oim_stage.K_hat_g_y_vs_2l_mrao_dot, dy, index);
+    ::_shared_::_serialize_::assignElementsToDxdt(cim.eta_rot_unwrapped, dy, index);
+    ::_shared_::_serialize_::assignElementsToDxdt(dim_stage.x_hat_mrad_dot, dy, index);
+    ::_shared_::_serialize_::assignElementsToDxdt(dim_stage.x_hat_2l_mrad_dot, dy, index);
+    ::_shared_::_serialize_::assignElementsToDxdt(dim_stage.x_hat_vs_mrad_dot, dy, index);
+    ::_shared_::_serialize_::assignElementsToDxdt(dim_stage.x_hat_vs_2l_mrad_dot, dy, index);
+    ::_shared_::_serialize_::assignElementsToDxdt(dim_stage.eta_2l_mrad_dot, dy, index);
+    ::_shared_::_serialize_::assignElementsToDxdt(dim_stage.eta_vs_2l_mrad_dot, dy, index);
+    ::_shared_::_serialize_::assignElementsToDxdt(dim_stage.K_hat_y_mrad_dot, dy, index);
+    ::_shared_::_serialize_::assignElementsToDxdt(dim_stage.K_hat_y_2l_mrad_dot, dy, index);
+    ::_shared_::_serialize_::assignElementsToDxdt(dim_stage.K_hat_y_vs_mrad_dot, dy, index);
+    ::_shared_::_serialize_::assignElementsToDxdt(dim_stage.K_hat_y_vs_2l_mrad_dot, dy, index);
+    ::_shared_::_serialize_::assignElementsToDxdt(dim_stage.Theta_hat_mrad_dot, dy, index);
+    ::_shared_::_serialize_::assignElementsToDxdt(dim_stage.Theta_hat_2l_mrad_dot, dy, index);
+    ::_shared_::_serialize_::assignElementsToDxdt(dim_stage.Theta_hat_vs_mrad_dot, dy, index);
+    ::_shared_::_serialize_::assignElementsToDxdt(dim_stage.Theta_hat_vs_2l_mrad_dot, dy, index);
+    ::_shared_::_serialize_::assignElementsToDxdt(dim_stage.K_hat_g_y_2l_mrad_dot, dy, index);
+    ::_shared_::_serialize_::assignElementsToDxdt(dim_stage.K_hat_g_y_vs_2l_mrad_dot, dy, index);
+}
+
+// Function to integrate the observers and differentiators over one controller step, in sub-steps no longer than
+// ESTIMATOR_MAX_STEP so that their fastest modes stay stable at any controller rate
+void mrac_observer::integrate_estimators(const double time_step)
+{
+    const int n_sub_steps = static_cast<int>(std::ceil(time_step / ESTIMATOR_MAX_STEP));
+    const double sub_step = time_step / n_sub_steps;
+
+    for (int k = 0; k < n_sub_steps; ++k) {
+        rk4_est.do_step(boost::bind(&mrac_observer::estimator_model, this, bph::_1, bph::_2, bph::_3),
+                        y_est, cim.t + k * sub_step, sub_step);
+    }
+}
+
 
 // Model function for integration
 void mrac_observer::model(const _control_::rk4_array<double, NSI> &y, _control_::rk4_array<double, NSI> &dy, double t)
 {
     //------------ Fill up the dy for integration for the controller ------------//
     int index = 0;
-    ::_shared_::_serialize_::assignElementsToDxdt(cim.internal_state_roll_d_filter, dy, index);
-	::_shared_::_serialize_::assignElementsToDxdt(cim.internal_state_pitch_d_filter, dy, index);
-	::_shared_::_serialize_::assignElementsToDxdt(cim.internal_state_omega_x_d_filter, dy, index);
-	::_shared_::_serialize_::assignElementsToDxdt(cim.internal_state_omega_y_d_filter, dy, index);
-	::_shared_::_serialize_::assignElementsToDxdt(cim.internal_state_omega_z_d_filter, dy, index);
+    cim.filter_roll_d.writeStateDerivatives(dy, index);
+	cim.filter_pitch_d.writeStateDerivatives(dy, index);
+	cim.filter_omega_x_d.writeStateDerivatives(dy, index);
+	cim.filter_omega_y_d.writeStateDerivatives(dy, index);
+	cim.filter_omega_z_d.writeStateDerivatives(dy, index);
 	::_shared_::_serialize_::assignElementsToDxdt(cim.e_tran_pos, dy, index);
 	::_shared_::_serialize_::assignElementsToDxdt(cim.e_tran_pos_ref, dy, index);
 	::_shared_::_serialize_::assignElementsToDxdt(cim.x_tran_ref_dot, dy, index);
@@ -514,52 +586,6 @@ void mrac_observer::model(const _control_::rk4_array<double, NSI> &y, _control_:
 	::_shared_::_serialize_::assignElementsToDxdt(cim.K_hat_r_rot_dot, dy, index);
 	::_shared_::_serialize_::assignElementsToDxdt(cim.Theta_hat_rot_dot, dy, index);
 
-    //------------ Fill up the dy for integration for the observer ------------//
-    ::_shared_::_serialize_::assignElementsToDxdt(oim.x_hat_mrao_dot, dy, index);
-    ::_shared_::_serialize_::assignElementsToDxdt(oim.x_hat_2l_mrao_dot, dy, index);
-    ::_shared_::_serialize_::assignElementsToDxdt(oim.x_hat_vs_mrao_dot, dy, index);
-    ::_shared_::_serialize_::assignElementsToDxdt(oim.x_hat_vs_2l_mrao_dot, dy, index);
-
-    ::_shared_::_serialize_::assignElementsToDxdt(oim.eta_2l_mrao_dot, dy, index);
-    ::_shared_::_serialize_::assignElementsToDxdt(oim.eta_vs_2l_mrao_dot, dy, index);
-
-    ::_shared_::_serialize_::assignElementsToDxdt(oim.K_hat_y_mrao_dot, dy, index);
-    ::_shared_::_serialize_::assignElementsToDxdt(oim.K_hat_y_2l_mrao_dot, dy, index);
-    ::_shared_::_serialize_::assignElementsToDxdt(oim.K_hat_y_vs_mrao_dot, dy, index);
-    ::_shared_::_serialize_::assignElementsToDxdt(oim.K_hat_y_vs_2l_mrao_dot, dy, index);
-
-    ::_shared_::_serialize_::assignElementsToDxdt(oim.Theta_hat_mrao_dot, dy, index);
-    ::_shared_::_serialize_::assignElementsToDxdt(oim.Theta_hat_2l_mrao_dot, dy, index);
-    ::_shared_::_serialize_::assignElementsToDxdt(oim.Theta_hat_vs_mrao_dot, dy, index);
-    ::_shared_::_serialize_::assignElementsToDxdt(oim.Theta_hat_vs_2l_mrao_dot, dy, index);
-
-    ::_shared_::_serialize_::assignElementsToDxdt(oim.K_hat_g_y_2l_mrao_dot, dy, index);
-    ::_shared_::_serialize_::assignElementsToDxdt(oim.K_hat_g_y_vs_2l_mrao_dot, dy, index);
-
-    //------------ Fill up the dy for integration for the differentiator ------------//
-    ::_shared_::_serialize_::assignElementsToDxdt(dim.eta_rot_unwrapped, dy, index);
-
-    ::_shared_::_serialize_::assignElementsToDxdt(dim.x_hat_mrad_dot, dy, index);
-    ::_shared_::_serialize_::assignElementsToDxdt(dim.x_hat_2l_mrad_dot, dy, index);
-    ::_shared_::_serialize_::assignElementsToDxdt(dim.x_hat_vs_mrad_dot, dy, index);
-    ::_shared_::_serialize_::assignElementsToDxdt(dim.x_hat_vs_2l_mrad_dot, dy, index);
-
-    ::_shared_::_serialize_::assignElementsToDxdt(dim.eta_2l_mrad_dot, dy, index);
-    ::_shared_::_serialize_::assignElementsToDxdt(dim.eta_vs_2l_mrad_dot, dy, index);
-
-    ::_shared_::_serialize_::assignElementsToDxdt(dim.K_hat_y_mrad_dot, dy, index);
-    ::_shared_::_serialize_::assignElementsToDxdt(dim.K_hat_y_2l_mrad_dot, dy, index);
-    ::_shared_::_serialize_::assignElementsToDxdt(dim.K_hat_y_vs_mrad_dot, dy, index);
-    ::_shared_::_serialize_::assignElementsToDxdt(dim.K_hat_y_vs_2l_mrad_dot, dy, index);
-
-    ::_shared_::_serialize_::assignElementsToDxdt(dim.Theta_hat_mrad_dot, dy, index);
-    ::_shared_::_serialize_::assignElementsToDxdt(dim.Theta_hat_2l_mrad_dot, dy, index);
-    ::_shared_::_serialize_::assignElementsToDxdt(dim.Theta_hat_vs_mrad_dot, dy, index);
-    ::_shared_::_serialize_::assignElementsToDxdt(dim.Theta_hat_vs_2l_mrad_dot, dy, index);
-
-    ::_shared_::_serialize_::assignElementsToDxdt(dim.K_hat_g_y_2l_mrad_dot, dy, index);
-    ::_shared_::_serialize_::assignElementsToDxdt(dim.K_hat_g_y_vs_2l_mrad_dot, dy, index);
-    
 }
 
 // Function to compute the outerloop regressor vector
@@ -699,9 +725,9 @@ void mrac_observer::compute_translational_control_in_I()
 																				cip.sigma_r_translational,
 																				csm.K_hat_r_tran);
 
-	cim.Theta_hat_tran_dot = ::_shared_::_adaptive_laws_::AdaptiveLawDeadZoneEMod(cip.Gamma_Theta_tran,
+	cim.Theta_hat_tran_dot = ::_shared_::_adaptive_laws_::AdaptiveLawDeadZoneEMod(-cip.Gamma_Theta_tran,
 																				  cim.dead_zone_value_translational,
-																				  cim.augmented_outer_loop_regressor,
+																				  -cim.augmented_outer_loop_regressor,
 																				  e_transpose_p_b,
 																				  cip.sigma_Theta_translational,
 																				  csm.Theta_hat_tran);
@@ -753,32 +779,26 @@ void mrac_observer::compute_translational_control_in_I()
 // Compute the orientation commands and the desired total thrust
 void mrac_observer::compute_u1_eta_d()
 {
-	// Compute the virtual forces in J
+	// Compute the virtual forces in J (body frame), for logging
 	cim.mu_tran_J << cim.R_I_J * cim.mu_tran_I;
 
-	// Compute u1 - Total Thrust
-	cim.u(0) = sqrt(  pow(cim.mu_tran_J(0), 2)
-					+ pow(cim.mu_tran_J(1), 2)
-					+ pow(cim.mu_tran_J(2), 2));
+	// Compute u1 - Total Thrust, and the desired roll and pitch from the force in I and the desired yaw
+	const auto command = ::_shared_::_attitude_commands_::forceToEuler(cim.mu_tran_I,
+	                                                                  cim.eta_rot_d(2),
+	                                                                  cim.eta_rot_d(0),
+	                                                                  cim.eta_rot_d(1));
+	cim.u(0) = command.thrust;
+	cim.eta_rot_d(0) = command.roll;
+	cim.eta_rot_d(1) = command.pitch;
 
-	// Compute the desired roll
-	double r1 = cim.mu_tran_J(1) / cim.u(0);
-	cim.eta_rot_d(0) = atan2(r1, sqrt(1 - pow(r1,2)));
-
-	// Compute the desired pitch
-	cim.eta_rot_d(1) = atan2( -cim.mu_tran_J(0), -cim.mu_tran_J(2) );
-
-	// Compute the internal state for angular rates
-	cim.internal_state_roll_d_filter << A_filter_roll_ref * csm.state_roll_d_filter
-                                      + B_filter_roll_ref * cim.eta_rot_d(0);
-
-	cim.internal_state_pitch_d_filter << A_filter_pitch_ref * csm.state_pitch_d_filter
-                                       + B_filter_pitch_ref * cim.eta_rot_d(1);
+	// Feed the desired roll and pitch to their command filters
+	cim.filter_roll_d.update(cim.eta_rot_d(0));
+	cim.filter_pitch_d.update(cim.eta_rot_d(1));
 
 
 	// Compute the desired roll and pitch rates
-	cim.eta_rot_rate_d(0) = C_filter_roll_ref * csm.state_roll_d_filter;    
-	cim.eta_rot_rate_d(1) = C_filter_pitch_ref * csm.state_pitch_d_filter;	
+	cim.eta_rot_rate_d(0) = cim.filter_roll_d.getOutput();    
+	cim.eta_rot_rate_d(1) = cim.filter_pitch_d.getOutput();	
 
 	// Compute the Jacobian with the current orientation
 	cim.Jacobian = ::_shared_::_transformations_::jacobianMatrix(cim.eta_rot(0), cim.eta_rot(1));
@@ -786,20 +806,15 @@ void mrac_observer::compute_u1_eta_d()
 	// Compute the desired angular velocities
 	cim.omega_rot_d << cim.Jacobian * cim.eta_rot_rate_d;
 	
-	// Compute the internal state for angular accelration
-	cim.internal_state_omega_x_d_filter << A_filter_roll_dot_ref * csm.state_omega_x_d_filter
-																				+ B_filter_roll_dot_ref * cim.omega_rot_d(0);
-
-	cim.internal_state_omega_y_d_filter << A_filter_pitch_dot_ref * csm.state_omega_y_d_filter
-																				+ B_filter_pitch_dot_ref * cim.omega_rot_d(1);
-
-	cim.internal_state_omega_z_d_filter << A_filter_yaw_dot_ref * csm.state_omega_z_d_filter
-																				+ B_filter_yaw_dot_ref * cim.omega_rot_d(2);
+	// Feed the desired angular velocity to its command filters
+	cim.filter_omega_x_d.update(cim.omega_rot_d(0));
+	cim.filter_omega_y_d.update(cim.omega_rot_d(1));
+	cim.filter_omega_z_d.update(cim.omega_rot_d(2));
 
 	// Compute the desired angular acceleration
-	cim.alpha_rot_d(0) = C_filter_roll_dot_ref * csm.state_omega_x_d_filter;
-	cim.alpha_rot_d(1) = C_filter_pitch_dot_ref * csm.state_omega_y_d_filter;
-	cim.alpha_rot_d(2) = C_filter_yaw_dot_ref * csm.state_omega_z_d_filter;	
+	cim.alpha_rot_d(0) = cim.filter_omega_x_d.getOutput();
+	cim.alpha_rot_d(1) = cim.filter_omega_y_d.getOutput();
+	cim.alpha_rot_d(2) = cim.filter_omega_z_d.getOutput();	
 }
 
 // Compute the rotational control
@@ -856,9 +871,9 @@ void mrac_observer::compute_rotational_control()
 																				cip.sigma_r_rotational,
 																				csm.K_hat_r_rot);
 
-	cim.Theta_hat_rot_dot = ::_shared_::_adaptive_laws_::AdaptiveLawDeadZoneEMod(cip.Gamma_Theta_rot,
+	cim.Theta_hat_rot_dot = ::_shared_::_adaptive_laws_::AdaptiveLawDeadZoneEMod(-cip.Gamma_Theta_rot,
 																				  cim.dead_zone_value_rotational,
-																				  cim.augmented_inner_loop_regressor,
+																				  -cim.augmented_inner_loop_regressor,
 																				  e_transpose_p_b,
 																				  cip.sigma_Theta_rotational,
 																				  csm.Theta_hat_rot);	
@@ -932,528 +947,334 @@ void mrac_observer::compute_normalized_thrusts()
 }
 
 // Function to compute the observer 
-void mrac_observer::observe_outerloop() {
+void mrac_observer::observe_outerloop(const observer_integrated_state_members& s, observer_internal_members& m)
+{
+    // Regressor vector, shared by all the observers
+    m.Phi_y_mrao << cim.mu_tran_I(0),            // Translational control input in I, x
+                      cim.mu_tran_I(1),            // Translational control input in I, y
+                      cim.mu_tran_I(2),            // Translational control input in I, z
+                      -static_cast<double>(G);                        // Gravitational acceleration
 
     // ----------------------------------------------------------------------------- MRAO
-    // Assign the measured output (use actual state vector)
-    oim.y_measured_mrao << oip.C_observer * cim.x_tran;
+    // Measured output and output error
+    m.y_measured_mrao << oip.C_observer * cim.x_tran;
+    m.obs_error_mrao << m.y_measured_mrao - oip.C_observer * s.x_hat_mrao;
 
-    // Compute the observation error
-    oim.obs_error_mrao << oim.y_measured_mrao - oip.C_observer * osm.x_hat_mrao;
+    // Virtual control input of the observer
+    m.u_mrao << cim.mu_tran_I - s.K_hat_y_mrao.transpose() * m.y_measured_mrao
+                  + s.Theta_hat_mrao.transpose() * m.Phi_y_mrao;
 
-    // Regressor vector for the observer
-    oim.Phi_y_mrao << cim.mu_tran_I(0),            // Virtual OL control in I for x
-                      cim.mu_tran_I(1),            // Virtual OL control in I for y 
-                      cim.mu_tran_I(2),            // Virtual OL control in I for z 
-                      -static_cast<double>(G);     // Gravitational Constant
+    // Estimated state dynamics
+    m.x_hat_mrao_dot << oip.A_ref_y_observer * s.x_hat_mrao + oip.B_observer * m.u_mrao
+                          + oip.L_observer * m.obs_error_mrao;
 
-    // Compute the virtual control input for the observer
-    oim.u_mrao << cim.mu_tran_I - osm.K_hat_y_mrao.transpose() * oim.y_measured_mrao
-                  + osm.Theta_hat_mrao.transpose() * oim.Phi_y_mrao;
+    // Adaptive laws
+    m.K_hat_y_mrao_dot << -oip.Gamma_y_observer * m.y_measured_mrao * m.obs_error_mrao.transpose();
+    m.Theta_hat_mrao_dot << -oip.Gamma_Theta_observer * m.Phi_y_mrao * m.obs_error_mrao.transpose();
 
-    // Compute the estimated state to be integrated
-    oim.x_hat_mrao_dot << oip.A_ref_y_observer * osm.x_hat_mrao + oip.B_observer * oim.u_mrao
-                          + oip.L_observer * oim.obs_error_mrao;
-
-    // Compute the derivative of the observer gains to be integrated
-    oim.K_hat_y_mrao_dot << -oip.Gamma_y_observer * oim.y_measured_mrao * oim.obs_error_mrao.transpose();
-    oim.Theta_hat_mrao_dot << -oip.Gamma_Theta_observer * oim.Phi_y_mrao * oim.obs_error_mrao.transpose();
-
-    // Projection operator - Ball - NO boolean to switch off projection. It is always on.
-	
-    // Projection operator K_hat_y_mrao
-    ::_shared_::_projection_operator_::MatrixProjectionOutput<decltype(osm.K_hat_y_mrao)> proj_op_output_K_hat_y_mrao = 
-        ::_shared_::_projection_operator_::_ball_::projectionMatrix(osm.K_hat_y_mrao,
-                                                                    oim.K_hat_y_mrao_dot,
-                                                                    oip.projection_x_max_K_hat_y_observer,
-                                                                    oip.projection_epsilon_K_hat_y_observer);
-
-    oim.K_hat_y_mrao_dot = proj_op_output_K_hat_y_mrao.projected_matrix;
-    oim.proj_op_activated_K_hat_y_mrao = proj_op_output_K_hat_y_mrao.projection_operator_activated;
-
-    // Projection operator Theta_hat_mrao
-    ::_shared_::_projection_operator_::MatrixProjectionOutput<decltype(osm.Theta_hat_mrao)> proj_op_output_Theta_hat_mrao = 
-        ::_shared_::_projection_operator_::_ball_::projectionMatrix(osm.Theta_hat_mrao,
-                                                                    oim.Theta_hat_mrao_dot,
-                                                                    oip.projection_x_max_Theta_hat_observer,
-                                                                    oip.projection_epsilon_Theta_hat_observer);
-
-    oim.Theta_hat_mrao_dot = proj_op_output_Theta_hat_mrao.projected_matrix;
-    oim.proj_op_activated_Theta_hat_mrao = proj_op_output_Theta_hat_mrao.projection_operator_activated;
+    // Projection operator - Ball, always on
+    projectGainDerivative(s.K_hat_y_mrao, m.K_hat_y_mrao_dot,
+                          oip.projection_x_max_K_hat_y_observer, oip.projection_epsilon_K_hat_y_observer,
+                          m.proj_op_activated_K_hat_y_mrao);
+    projectGainDerivative(s.Theta_hat_mrao, m.Theta_hat_mrao_dot,
+                          oip.projection_x_max_Theta_hat_observer, oip.projection_epsilon_Theta_hat_observer,
+                          m.proj_op_activated_Theta_hat_mrao);
 
     // ----------------------------------------------------------------------------- VARIABLE STRUCTURE MRAO
-    // Assign the measured output (use actual state vector)
-    oim.y_measured_vs_mrao << oip.C_observer * cim.x_tran;
+    // Measured output and output error
+    m.y_measured_vs_mrao << oip.C_observer * cim.x_tran;
+    m.obs_error_vs_mrao << m.y_measured_vs_mrao - oip.C_observer * s.x_hat_vs_mrao;
 
-    // Compute the observation error
-    oim.obs_error_vs_mrao << oim.y_measured_vs_mrao - oip.C_observer * osm.x_hat_vs_mrao;
+    // Regressor vector
+    m.Phi_y_vs_mrao << m.Phi_y_mrao;
 
-    // Regressor vector for the observer
-    oim.Phi_y_vs_mrao << cim.mu_tran_I(0),            // Virtual OL control in I for x
-                         cim.mu_tran_I(1),            // Virtual OL control in I for y 
-                         cim.mu_tran_I(2),            // Virtual OL control in I for z 
-                         -static_cast<double>(G);     // Gravitational Constant
-
-    // Compute rho Eq. (38)
-    oim.rho_vs_mrao = oip.lambda_bar_observer * oip.theta_bar_observer * oim.Phi_y_vs_mrao.norm();
-    
-    // Compute beta Eq. (40)
-    double error_norm_vs_mrao = oim.obs_error_vs_mrao.norm();
-    if (std::abs(error_norm_vs_mrao) <= 1e-6) {
-        oim.beta_vs_mrao.setZero(oim.obs_error_vs_mrao.size());
+    // Variable structure term: rho, Eq. (38), and beta along the output error, Eq. (40)
+    m.rho_vs_mrao = oip.lambda_bar_observer * oip.theta_bar_observer * m.Phi_y_vs_mrao.norm();
+    const double error_norm_vs_mrao = m.obs_error_vs_mrao.norm();
+    if (error_norm_vs_mrao <= 1e-6) {
+        m.beta_vs_mrao.setZero();
     } else {
-        oim.beta_vs_mrao = 0.01 * oim.rho_vs_mrao * (oim.obs_error_vs_mrao / error_norm_vs_mrao);
+        m.beta_vs_mrao = 0.01 * m.rho_vs_mrao * (m.obs_error_vs_mrao / error_norm_vs_mrao);
     }
 
-    // Compute the virtual control input for the observer
-    oim.u_vs_mrao << cim.mu_tran_I - osm.K_hat_y_vs_mrao.transpose() * oim.y_measured_vs_mrao
-                  + osm.Theta_hat_vs_mrao.transpose() * oim.Phi_y_vs_mrao
-                  + oim.beta_vs_mrao;
+    // Virtual control input of the observer
+    m.u_vs_mrao << cim.mu_tran_I - s.K_hat_y_vs_mrao.transpose() * m.y_measured_vs_mrao
+                     + s.Theta_hat_vs_mrao.transpose() * m.Phi_y_vs_mrao
+                     + m.beta_vs_mrao;
 
-    // Compute the estimated state to be integrated
-    oim.x_hat_vs_mrao_dot << oip.A_ref_y_observer * osm.x_hat_vs_mrao + oip.B_observer * oim.u_vs_mrao
-                          + oip.L_observer * oim.obs_error_vs_mrao;
+    // Estimated state dynamics
+    m.x_hat_vs_mrao_dot << oip.A_ref_y_observer * s.x_hat_vs_mrao + oip.B_observer * m.u_vs_mrao
+                             + oip.L_observer * m.obs_error_vs_mrao;
 
-    // Compute the derivative of the observer gains to be integrated
-    oim.K_hat_y_vs_mrao_dot << -oip.Gamma_y_observer * oim.y_measured_vs_mrao * oim.obs_error_vs_mrao.transpose();
-    oim.Theta_hat_vs_mrao_dot << -oip.Gamma_Theta_observer * oim.Phi_y_vs_mrao * oim.obs_error_vs_mrao.transpose();
+    // Adaptive laws
+    m.K_hat_y_vs_mrao_dot << -oip.Gamma_y_observer * m.y_measured_vs_mrao * m.obs_error_vs_mrao.transpose();
+    m.Theta_hat_vs_mrao_dot << -oip.Gamma_Theta_observer * m.Phi_y_vs_mrao * m.obs_error_vs_mrao.transpose();
 
-    // Projection operator - Ball - NO boolean to switch off projection. It is always on.
-	
-    // Projection operator K_hat_y_vs_mrao
-    ::_shared_::_projection_operator_::MatrixProjectionOutput<decltype(osm.K_hat_y_vs_mrao)> proj_op_output_K_hat_y_vs_mrao = 
-        ::_shared_::_projection_operator_::_ball_::projectionMatrix(osm.K_hat_y_vs_mrao,
-                                                                    oim.K_hat_y_vs_mrao_dot,
-                                                                    oip.projection_x_max_K_hat_y_observer,
-                                                                    oip.projection_epsilon_K_hat_y_observer);
-
-    oim.K_hat_y_vs_mrao_dot = proj_op_output_K_hat_y_vs_mrao.projected_matrix;
-    oim.proj_op_activated_K_hat_y_vs_mrao = proj_op_output_K_hat_y_vs_mrao.projection_operator_activated;
-
-    // Projection operator Theta_hat_vs_mrao
-    ::_shared_::_projection_operator_::MatrixProjectionOutput<decltype(osm.Theta_hat_vs_mrao)> proj_op_output_Theta_hat_vs_mrao = 
-        ::_shared_::_projection_operator_::_ball_::projectionMatrix(osm.Theta_hat_vs_mrao,
-                                                                    oim.Theta_hat_vs_mrao_dot,
-                                                                    oip.projection_x_max_Theta_hat_observer,
-                                                                    oip.projection_epsilon_Theta_hat_observer);
-
-    oim.Theta_hat_vs_mrao_dot = proj_op_output_Theta_hat_vs_mrao.projected_matrix;
-    oim.proj_op_activated_Theta_hat_vs_mrao = proj_op_output_Theta_hat_vs_mrao.projection_operator_activated;
+    // Projection operator - Ball, always on
+    projectGainDerivative(s.K_hat_y_vs_mrao, m.K_hat_y_vs_mrao_dot,
+                          oip.projection_x_max_K_hat_y_observer, oip.projection_epsilon_K_hat_y_observer,
+                          m.proj_op_activated_K_hat_y_vs_mrao);
+    projectGainDerivative(s.Theta_hat_vs_mrao, m.Theta_hat_vs_mrao_dot,
+                          oip.projection_x_max_Theta_hat_observer, oip.projection_epsilon_Theta_hat_observer,
+                          m.proj_op_activated_Theta_hat_vs_mrao);
 
     // ----------------------------------------------------------------------------- 2L MRAO
-    // Assign the measured output (use actual state vector)
-    oim.y_measured_2l_mrao << oip.C_observer * cim.x_tran;
+    // Measured output and output error
+    m.y_measured_2l_mrao << oip.C_observer * cim.x_tran;
+    m.obs_error_2l_mrao << m.y_measured_2l_mrao - oip.C_observer * s.x_hat_2l_mrao;
 
-    // Compute the observation error
-    oim.obs_error_2l_mrao << oim.y_measured_2l_mrao - oip.C_observer * osm.x_hat_2l_mrao;
+    // Transient error
+    m.nu_2l_mrao << cim.x_tran - s.x_hat_2l_mrao - s.eta_2l_mrao;
 
-    // Compute the transient error 
-    oim.nu_2l_mrao << cim.x_tran - osm.x_hat_2l_mrao - osm.eta_2l_mrao;
+    // Regressor vector
+    m.Phi_y_2l_mrao << m.Phi_y_mrao;
 
-    // Regressor vector for the observer - It is the same as the non 2l version
-    oim.Phi_y_2l_mrao << oim.Phi_y_mrao;
+    // Virtual control input of the observer
+    m.u_2l_mrao << cim.mu_tran_I - s.K_hat_y_2l_mrao.transpose() * m.y_measured_2l_mrao
+                     + s.Theta_hat_2l_mrao.transpose() * m.Phi_y_2l_mrao
+                     - s.K_hat_g_y_2l_mrao.transpose() * m.obs_error_2l_mrao;
 
-    // Compute the virtual control input for the observer
-    oim.u_2l_mrao << cim.mu_tran_I - osm.K_hat_y_2l_mrao.transpose() * oim.y_measured_2l_mrao
-                     + osm.Theta_hat_2l_mrao.transpose() * oim.Phi_y_2l_mrao
-                     - osm.K_hat_g_y_2l_mrao.transpose() * oim.obs_error_2l_mrao;
-    
-    // Compute the estimated state to be integrated
-    oim.x_hat_2l_mrao_dot << oip.A_ref_y_observer * osm.x_hat_2l_mrao + oip.B_observer * oim.u_2l_mrao
-                             + oip.L_observer * oip.C_observer * oim.nu_2l_mrao;
+    // Estimated state dynamics and transient error model
+    m.x_hat_2l_mrao_dot << oip.A_ref_y_observer * s.x_hat_2l_mrao + oip.B_observer * m.u_2l_mrao
+                             + oip.L_observer * oip.C_observer * m.nu_2l_mrao;
+    m.eta_2l_mrao_dot << oip.A_tran_y_observer * s.eta_2l_mrao;
 
-    // Compute the transient error model 
-    oim.eta_2l_mrao_dot << oip.A_tran_y_observer * osm.eta_2l_mrao;                             
+    // Adaptive laws
+    m.K_hat_y_2l_mrao_dot << -oip.Gamma_y_observer * m.y_measured_2l_mrao
+                               * m.nu_2l_mrao.transpose() * oip.C_observer.transpose();
+    m.Theta_hat_2l_mrao_dot << -oip.Gamma_Theta_observer * m.Phi_y_2l_mrao
+                                 * m.nu_2l_mrao.transpose() * oip.C_observer.transpose();
+    m.K_hat_g_y_2l_mrao_dot << -oip.Gamma_g_y_observer * m.obs_error_2l_mrao
+                                 * m.nu_2l_mrao.transpose() * oip.C_observer.transpose();
 
-    // Compute the derivative of the observer gains to be integrated
-    oim.K_hat_y_2l_mrao_dot << -oip.Gamma_y_observer * oim.y_measured_2l_mrao * oim.nu_2l_mrao.transpose() * oip.C_observer.transpose();
-    oim.Theta_hat_2l_mrao_dot << -oip.Gamma_Theta_observer * oim.Phi_y_2l_mrao * oim.nu_2l_mrao.transpose() * oip.C_observer.transpose();
-    oim.K_hat_g_y_2l_mrao_dot << -oip.Gamma_g_y_observer * oim.obs_error_2l_mrao * oim.nu_2l_mrao.transpose() * oip.C_observer.transpose();
-
-    // Projection operator K_hat_y_2l_mrao
-    ::_shared_::_projection_operator_::MatrixProjectionOutput<decltype(osm.K_hat_y_2l_mrao)> proj_op_output_K_hat_y_2l_mrao = 
-        ::_shared_::_projection_operator_::_ball_::projectionMatrix(osm.K_hat_y_2l_mrao,
-                                                                    oim.K_hat_y_2l_mrao_dot,
-                                                                    oip.projection_x_max_K_hat_y_observer,
-                                                                    oip.projection_epsilon_K_hat_y_observer);
-
-    oim.K_hat_y_2l_mrao_dot = proj_op_output_K_hat_y_2l_mrao.projected_matrix;
-    oim.proj_op_activated_K_hat_y_2l_mrao = proj_op_output_K_hat_y_2l_mrao.projection_operator_activated;
-
-    // Projection operator Theta_hat_2l_mrao
-    ::_shared_::_projection_operator_::MatrixProjectionOutput<decltype(osm.Theta_hat_2l_mrao)> proj_op_output_Theta_hat_2l_mrao = 
-        ::_shared_::_projection_operator_::_ball_::projectionMatrix(osm.Theta_hat_2l_mrao,
-                                                                    oim.Theta_hat_2l_mrao_dot,
-                                                                    oip.projection_x_max_Theta_hat_observer,
-                                                                    oip.projection_epsilon_Theta_hat_observer);
-
-    oim.Theta_hat_2l_mrao_dot = proj_op_output_Theta_hat_2l_mrao.projected_matrix;
-    oim.proj_op_activated_Theta_hat_2l_mrao = proj_op_output_Theta_hat_2l_mrao.projection_operator_activated;
-
-    // Projection operator K_hat_g_y_2l_mrao
-    ::_shared_::_projection_operator_::MatrixProjectionOutput<decltype(osm.K_hat_g_y_2l_mrao)> proj_op_output_K_hat_g_y_2l_mrao = 
-        ::_shared_::_projection_operator_::_ball_::projectionMatrix(osm.K_hat_g_y_2l_mrao,
-                                                                    oim.K_hat_g_y_2l_mrao_dot,
-                                                                    oip.projection_x_max_K_hat_g_y_observer,
-                                                                    oip.projection_epsilon_K_hat_g_y_observer);
-                                                            
-    oim.K_hat_g_y_2l_mrao_dot = proj_op_output_K_hat_g_y_2l_mrao.projected_matrix;
-    oim.proj_op_activated_K_hat_g_y_2l_mrao = proj_op_output_K_hat_g_y_2l_mrao.projection_operator_activated;
+    // Projection operator - Ball, always on
+    projectGainDerivative(s.K_hat_y_2l_mrao, m.K_hat_y_2l_mrao_dot,
+                          oip.projection_x_max_K_hat_y_observer, oip.projection_epsilon_K_hat_y_observer,
+                          m.proj_op_activated_K_hat_y_2l_mrao);
+    projectGainDerivative(s.Theta_hat_2l_mrao, m.Theta_hat_2l_mrao_dot,
+                          oip.projection_x_max_Theta_hat_observer, oip.projection_epsilon_Theta_hat_observer,
+                          m.proj_op_activated_Theta_hat_2l_mrao);
+    projectGainDerivative(s.K_hat_g_y_2l_mrao, m.K_hat_g_y_2l_mrao_dot,
+                          oip.projection_x_max_K_hat_g_y_observer, oip.projection_epsilon_K_hat_g_y_observer,
+                          m.proj_op_activated_K_hat_g_y_2l_mrao);
 
     // ----------------------------------------------------------------------------- VARIABLE STRUCTURE 2L MRAO
-    // Assign the measured output (use actual state vector)
-    oim.y_measured_vs_2l_mrao << oip.C_observer * cim.x_tran;
+    // Measured output and output error
+    m.y_measured_vs_2l_mrao << oip.C_observer * cim.x_tran;
+    m.obs_error_vs_2l_mrao << m.y_measured_vs_2l_mrao - oip.C_observer * s.x_hat_vs_2l_mrao;
 
-    // Compute the observation error
-    oim.obs_error_vs_2l_mrao << oim.y_measured_vs_2l_mrao - oip.C_observer * osm.x_hat_vs_2l_mrao;
+    // Transient error
+    m.nu_vs_2l_mrao << cim.x_tran - s.x_hat_vs_2l_mrao - s.eta_vs_2l_mrao;
 
-    // Compute the transient error 
-    oim.nu_vs_2l_mrao << cim.x_tran - osm.x_hat_vs_2l_mrao - osm.eta_vs_2l_mrao;
+    // Regressor vector
+    m.Phi_y_vs_2l_mrao << m.Phi_y_mrao;
 
-    // Regressor vector for the observer - It is the same as the non 2l version
-    oim.Phi_y_vs_2l_mrao << oim.Phi_y_mrao;
-
-    // Compute rho Eq. (38)
-    oim.rho_vs_2l_mrao = oip.lambda_bar_observer * oip.theta_bar_observer * oim.Phi_y_vs_2l_mrao.norm();
-    
-    // Compute beta Eq. (40)
-    double error_norm_vs_2l_mrao = oim.obs_error_vs_2l_mrao.norm();
-    if (std::abs(error_norm_vs_2l_mrao) <= 1e-6) {
-        oim.beta_vs_2l_mrao.setZero(oim.obs_error_vs_2l_mrao.size());
+    // Variable structure term: rho, Eq. (38), and beta along the output error, Eq. (40)
+    m.rho_vs_2l_mrao = oip.lambda_bar_observer * oip.theta_bar_observer * m.Phi_y_vs_2l_mrao.norm();
+    const double error_norm_vs_2l_mrao = m.obs_error_vs_2l_mrao.norm();
+    if (error_norm_vs_2l_mrao <= 1e-6) {
+        m.beta_vs_2l_mrao.setZero();
     } else {
-        oim.beta_vs_2l_mrao = 0.01 * oim.rho_vs_2l_mrao * (oim.obs_error_vs_2l_mrao / error_norm_vs_2l_mrao);
+        m.beta_vs_2l_mrao = 0.01 * m.rho_vs_2l_mrao * (m.obs_error_vs_2l_mrao / error_norm_vs_2l_mrao);
     }
 
-    // Compute the virtual control input for the observer
-    oim.u_vs_2l_mrao << cim.mu_tran_I - osm.K_hat_y_vs_2l_mrao.transpose() * oim.y_measured_vs_2l_mrao
-                     + osm.Theta_hat_vs_2l_mrao.transpose() * oim.Phi_y_vs_2l_mrao
-                     - osm.K_hat_g_y_vs_2l_mrao.transpose() * oim.obs_error_vs_2l_mrao
-                     + oim.beta_vs_2l_mrao;
-    
-    // Compute the estimated state to be integrated
-    oim.x_hat_vs_2l_mrao_dot << oip.A_ref_y_observer * osm.x_hat_vs_2l_mrao + oip.B_observer * oim.u_vs_2l_mrao
-                             + oip.L_observer * oip.C_observer * oim.nu_vs_2l_mrao;
+    // Virtual control input of the observer
+    m.u_vs_2l_mrao << cim.mu_tran_I - s.K_hat_y_vs_2l_mrao.transpose() * m.y_measured_vs_2l_mrao
+                        + s.Theta_hat_vs_2l_mrao.transpose() * m.Phi_y_vs_2l_mrao
+                        - s.K_hat_g_y_vs_2l_mrao.transpose() * m.obs_error_vs_2l_mrao
+                        + m.beta_vs_2l_mrao;
 
-    // Compute the transient error model 
-    oim.eta_vs_2l_mrao_dot << oip.A_tran_y_observer * osm.eta_vs_2l_mrao;                             
+    // Estimated state dynamics and transient error model
+    m.x_hat_vs_2l_mrao_dot << oip.A_ref_y_observer * s.x_hat_vs_2l_mrao + oip.B_observer * m.u_vs_2l_mrao
+                                + oip.L_observer * oip.C_observer * m.nu_vs_2l_mrao;
+    m.eta_vs_2l_mrao_dot << oip.A_tran_y_observer * s.eta_vs_2l_mrao;
 
-    // Compute the derivative of the observer gains to be integrated
-    oim.K_hat_y_vs_2l_mrao_dot << -oip.Gamma_y_observer * oim.y_measured_vs_2l_mrao * oim.nu_vs_2l_mrao.transpose() * oip.C_observer.transpose();
-    oim.Theta_hat_vs_2l_mrao_dot << -oip.Gamma_Theta_observer * oim.Phi_y_vs_2l_mrao * oim.nu_vs_2l_mrao.transpose() * oip.C_observer.transpose();
-    oim.K_hat_g_y_vs_2l_mrao_dot << -oip.Gamma_g_y_observer * oim.obs_error_vs_2l_mrao * oim.nu_vs_2l_mrao.transpose() * oip.C_observer.transpose();
+    // Adaptive laws
+    m.K_hat_y_vs_2l_mrao_dot << -oip.Gamma_y_observer * m.y_measured_vs_2l_mrao
+                                  * m.nu_vs_2l_mrao.transpose() * oip.C_observer.transpose();
+    m.Theta_hat_vs_2l_mrao_dot << -oip.Gamma_Theta_observer * m.Phi_y_vs_2l_mrao
+                                    * m.nu_vs_2l_mrao.transpose() * oip.C_observer.transpose();
+    m.K_hat_g_y_vs_2l_mrao_dot << -oip.Gamma_g_y_observer * m.obs_error_vs_2l_mrao
+                                    * m.nu_vs_2l_mrao.transpose() * oip.C_observer.transpose();
 
-    // Projection operator K_hat_y_vs_2l_mrao
-    ::_shared_::_projection_operator_::MatrixProjectionOutput<decltype(osm.K_hat_y_vs_2l_mrao)> proj_op_output_K_hat_y_vs_2l_mrao = 
-        ::_shared_::_projection_operator_::_ball_::projectionMatrix(osm.K_hat_y_vs_2l_mrao,
-                                                                    oim.K_hat_y_vs_2l_mrao_dot,
-                                                                    oip.projection_x_max_K_hat_y_observer,
-                                                                    oip.projection_epsilon_K_hat_y_observer);
-
-    oim.K_hat_y_vs_2l_mrao_dot = proj_op_output_K_hat_y_vs_2l_mrao.projected_matrix;
-    oim.proj_op_activated_K_hat_y_vs_2l_mrao = proj_op_output_K_hat_y_vs_2l_mrao.projection_operator_activated;
-
-    // Projection operator Theta_hat_2l_mrao
-    ::_shared_::_projection_operator_::MatrixProjectionOutput<decltype(osm.Theta_hat_vs_2l_mrao)> proj_op_output_Theta_hat_vs_2l_mrao = 
-        ::_shared_::_projection_operator_::_ball_::projectionMatrix(osm.Theta_hat_vs_2l_mrao,
-                                                                    oim.Theta_hat_vs_2l_mrao_dot,
-                                                                    oip.projection_x_max_Theta_hat_observer,
-                                                                    oip.projection_epsilon_Theta_hat_observer);
-
-    oim.Theta_hat_vs_2l_mrao_dot = proj_op_output_Theta_hat_vs_2l_mrao.projected_matrix;
-    oim.proj_op_activated_Theta_hat_vs_2l_mrao = proj_op_output_Theta_hat_vs_2l_mrao.projection_operator_activated;
-
-    // Projection operator K_hat_g_y_vs_2l_mrao
-    ::_shared_::_projection_operator_::MatrixProjectionOutput<decltype(osm.K_hat_g_y_vs_2l_mrao)> proj_op_output_K_hat_g_y_vs_2l_mrao = 
-        ::_shared_::_projection_operator_::_ball_::projectionMatrix(osm.K_hat_g_y_vs_2l_mrao,
-                                                                    oim.K_hat_g_y_vs_2l_mrao_dot,
-                                                                    oip.projection_x_max_K_hat_g_y_observer,
-                                                                    oip.projection_epsilon_K_hat_g_y_observer);
-                                                            
-    oim.K_hat_g_y_vs_2l_mrao_dot = proj_op_output_K_hat_g_y_vs_2l_mrao.projected_matrix;
-    oim.proj_op_activated_K_hat_g_y_vs_2l_mrao = proj_op_output_K_hat_g_y_vs_2l_mrao.projection_operator_activated;
-
+    // Projection operator - Ball, always on
+    projectGainDerivative(s.K_hat_y_vs_2l_mrao, m.K_hat_y_vs_2l_mrao_dot,
+                          oip.projection_x_max_K_hat_y_observer, oip.projection_epsilon_K_hat_y_observer,
+                          m.proj_op_activated_K_hat_y_vs_2l_mrao);
+    projectGainDerivative(s.Theta_hat_vs_2l_mrao, m.Theta_hat_vs_2l_mrao_dot,
+                          oip.projection_x_max_Theta_hat_observer, oip.projection_epsilon_Theta_hat_observer,
+                          m.proj_op_activated_Theta_hat_vs_2l_mrao);
+    projectGainDerivative(s.K_hat_g_y_vs_2l_mrao, m.K_hat_g_y_vs_2l_mrao_dot,
+                          oip.projection_x_max_K_hat_g_y_observer, oip.projection_epsilon_K_hat_g_y_observer,
+                          m.proj_op_activated_K_hat_g_y_vs_2l_mrao);
 }
 
 // Function to compute the differentiator
-void mrac_observer::differentiate_innerloop() {
+void mrac_observer::differentiate_innerloop(const differentiator_integrated_state_members& s,
+                                            differentiator_internal_members& m)
+{
+    // Measured states [int eta; eta], shared by all the differentiators
+    m.z_measured_mrad << s.int_euler_angles, cim.eta_rot_unwrapped;
 
-    // ----------------------------------------------------------------------------- COMMON
-    dim.eta_rot_unwrapped << cim.eta_rot(0),                                                         // \phi
-                             cim.eta_rot(1),                                                         // \theta
-                             ::_shared_::_compute_::unwrapPsiSimple(cim.eta_rot(2), this->psiState); // \psi
+    // Regressor vector, shared by all the differentiators: the measured signal itself
+    m.Phi_y_mrad << cim.eta_rot_unwrapped;
 
     // ----------------------------------------------------------------------------- MRAD
-    // Assign the total z_measured vector (use actual state vector)
-    dim.z_measured_mrad << dsm.int_euler_angles(0),  // \int \phi(\tau) d\tau
-                           dsm.int_euler_angles(1),  // \int \theta(\tau) d\tau
-                           dsm.int_euler_angles(2),  // \int \psi(\tau) d\tau
-                           dim.eta_rot_unwrapped(0), // \phi 
-                           dim.eta_rot_unwrapped(1), // \theta
-                           dim.eta_rot_unwrapped(2); // \psi
+    // Measured output and output error
+    m.y_measured_mrad << dip.C_diff * m.z_measured_mrad;
+    m.obs_error_mrad << m.y_measured_mrad - dip.C_diff * s.x_hat_mrad;
 
-    // Assign the measured output (use actual state vector)
-    dim.y_measured_mrad << dip.C_diff * dim.z_measured_mrad;
+    // Virtual control input of the differentiator
+    m.u_mrad << cim.eta_rot_unwrapped - s.K_hat_y_mrad.transpose() * m.y_measured_mrad
+                  + s.Theta_hat_mrad.transpose() * m.Phi_y_mrad;
 
-    // Compute the observation error
-    dim.obs_error_mrad << dim.y_measured_mrad - dip.C_diff * dsm.x_hat_mrad;
+    // Estimated state dynamics
+    m.x_hat_mrad_dot << dip.A_ref_y_diff * s.x_hat_mrad + dip.B_diff * m.u_mrad
+                          + dip.L_diff * m.obs_error_mrad;
 
-    // Regressor vector for the observer - It is the signal itself as we assume some noise in it 
-    dim.Phi_y_mrad << dim.eta_rot_unwrapped;  
+    // Adaptive laws
+    m.K_hat_y_mrad_dot << -dip.Gamma_y_diff * m.y_measured_mrad * m.obs_error_mrad.transpose();
+    m.Theta_hat_mrad_dot << -dip.Gamma_Theta_diff * m.Phi_y_mrad * m.obs_error_mrad.transpose();
 
-    // Compute the virtual control input for the differentitator
-    dim.u_mrad << dim.eta_rot_unwrapped - dsm.K_hat_y_mrad.transpose() * dim.y_measured_mrad 
-                  + dsm.Theta_hat_mrad.transpose() * dim.Phi_y_mrad;
-
-    // Compute the estimated state to be integrated
-    dim.x_hat_mrad_dot << dip.A_ref_y_diff * dsm.x_hat_mrad + dip.B_diff * dim.u_mrad
-                          + dip.L_diff * dim.obs_error_mrad;
-
-    // Compute the derivative of the differentiator gains to be integrated
-    dim.K_hat_y_mrad_dot << -dip.Gamma_y_diff * dim.y_measured_mrad * dim.obs_error_mrad.transpose();
-    dim.Theta_hat_mrad_dot << -dip.Gamma_Theta_diff * dim.Phi_y_mrad * dim.obs_error_mrad.transpose();
-
-    // Projection operator - Ball - NO boolean to switch off projection. It is always on.
-
-    // Projection operator K_hat_y_mrad
-    ::_shared_::_projection_operator_::MatrixProjectionOutput<decltype(dsm.K_hat_y_mrad)> proj_op_output_K_hat_y_mrad = 
-        ::_shared_::_projection_operator_::_ball_::projectionMatrix(dsm.K_hat_y_mrad,
-                                                                    dim.K_hat_y_mrad_dot,
-                                                                    dip.projection_x_max_K_hat_y_diff,
-                                                                    dip.projection_epsilon_K_hat_y_diff);
-                                                                    
-    dim.K_hat_y_mrad_dot = proj_op_output_K_hat_y_mrad.projected_matrix;
-    dim.proj_op_activated_K_hat_y_mrad = proj_op_output_K_hat_y_mrad.projection_operator_activated;
-
-    // Projection operator Theta_hat_mrad
-    ::_shared_::_projection_operator_::MatrixProjectionOutput<decltype(dsm.Theta_hat_mrad)> proj_op_output_Theta_hat_mrad = 
-        ::_shared_::_projection_operator_::_ball_::projectionMatrix(dsm.Theta_hat_mrad,
-                                                                    dim.Theta_hat_mrad_dot,
-                                                                    dip.projection_x_max_Theta_hat_diff,
-                                                                    dip.projection_epsilon_Theta_hat_diff);
-
-    dim.Theta_hat_mrad_dot = proj_op_output_Theta_hat_mrad.projected_matrix;
-    dim.proj_op_activated_Theta_hat_mrad = proj_op_output_Theta_hat_mrad.projection_operator_activated;
+    // Projection operator - Ball, always on
+    projectGainDerivative(s.K_hat_y_mrad, m.K_hat_y_mrad_dot,
+                          dip.projection_x_max_K_hat_y_diff, dip.projection_epsilon_K_hat_y_diff,
+                          m.proj_op_activated_K_hat_y_mrad);
+    projectGainDerivative(s.Theta_hat_mrad, m.Theta_hat_mrad_dot,
+                          dip.projection_x_max_Theta_hat_diff, dip.projection_epsilon_Theta_hat_diff,
+                          m.proj_op_activated_Theta_hat_mrad);
 
     // ----------------------------------------------------------------------------- VARIABLE STRUCTURE MRAD
-    // Assign the total z_measured vector (use actual state vector)
-    dim.z_measured_vs_mrad << dsm.int_euler_angles(0),  // \int \phi(\tau) d\tau
-                              dsm.int_euler_angles(1),  // \int \theta(\tau) d\tau
-                              dsm.int_euler_angles(2),  // \int \psi(\tau) d\tau
-                              dim.eta_rot_unwrapped(0), // \phi 
-                              dim.eta_rot_unwrapped(1), // \theta
-                              dim.eta_rot_unwrapped(2); // \psi
+    // Measured states, measured output and output error
+    m.z_measured_vs_mrad << m.z_measured_mrad;
+    m.y_measured_vs_mrad << dip.C_diff * m.z_measured_vs_mrad;
+    m.obs_error_vs_mrad << m.y_measured_vs_mrad - dip.C_diff * s.x_hat_vs_mrad;
 
-    // Assign the measured output (use actual state vector)
-    dim.y_measured_vs_mrad << dip.C_diff * dim.z_measured_vs_mrad;
+    // Regressor vector
+    m.Phi_y_vs_mrad << m.Phi_y_mrad;
 
-    // Compute the observation error
-    dim.obs_error_vs_mrad << dim.y_measured_vs_mrad - dip.C_diff * dsm.x_hat_vs_mrad;
-
-    // Regressor vector for the observer - It is the signal itself as we assume some noise in it 
-    dim.Phi_y_vs_mrad << dim.eta_rot_unwrapped;  
-
-    // Compute rho Eq. (38)
-    dim.rho_vs_mrad = dip.lambda_bar_diff * dip.theta_bar_diff * dim.Phi_y_vs_mrad.norm();
-    
-    // Compute beta Eq. (40)
-    double error_norm_vs_mrad = dim.obs_error_vs_mrad.norm();
-    if (std::abs(error_norm_vs_mrad) <= 1e-6) {
-        dim.beta_vs_mrad.setZero(dim.obs_error_vs_mrad.size());
+    // Variable structure term: rho, Eq. (38), and beta along the output error, Eq. (40)
+    m.rho_vs_mrad = dip.lambda_bar_diff * dip.theta_bar_diff * m.Phi_y_vs_mrad.norm();
+    const double error_norm_vs_mrad = m.obs_error_vs_mrad.norm();
+    if (error_norm_vs_mrad <= 1e-6) {
+        m.beta_vs_mrad.setZero();
     } else {
-        dim.beta_vs_mrad = 0.002 * dim.rho_vs_mrad * (dim.obs_error_vs_mrad / error_norm_vs_mrad);
+        m.beta_vs_mrad = 0.002 * m.rho_vs_mrad * (m.obs_error_vs_mrad / error_norm_vs_mrad);
     }
 
-    // Compute the virtual control input for the differentitator
-    dim.u_vs_mrad << dim.eta_rot_unwrapped
-                    - dsm.K_hat_y_vs_mrad.transpose() * dim.y_measured_vs_mrad
-                    + dsm.Theta_hat_vs_mrad.transpose() * dim.Phi_y_vs_mrad
-                    + dim.beta_vs_mrad;
+    // Virtual control input of the differentiator
+    m.u_vs_mrad << cim.eta_rot_unwrapped - s.K_hat_y_vs_mrad.transpose() * m.y_measured_vs_mrad
+                     + s.Theta_hat_vs_mrad.transpose() * m.Phi_y_vs_mrad
+                     + m.beta_vs_mrad;
 
-    // Compute the estimated state to be integrated
-    dim.x_hat_vs_mrad_dot << dip.A_ref_y_diff * dsm.x_hat_vs_mrad + dip.B_diff * dim.u_vs_mrad
-                           + dip.L_diff * dim.obs_error_vs_mrad;
+    // Estimated state dynamics
+    m.x_hat_vs_mrad_dot << dip.A_ref_y_diff * s.x_hat_vs_mrad + dip.B_diff * m.u_vs_mrad
+                             + dip.L_diff * m.obs_error_vs_mrad;
 
-    // Compute the derivative of the differentiator gains to be integrated
-    dim.K_hat_y_vs_mrad_dot << -dip.Gamma_y_diff * dim.y_measured_vs_mrad * dim.obs_error_vs_mrad.transpose();
-    dim.Theta_hat_vs_mrad_dot << -dip.Gamma_Theta_diff * dim.Phi_y_vs_mrad * dim.obs_error_vs_mrad.transpose();
+    // Adaptive laws
+    m.K_hat_y_vs_mrad_dot << -dip.Gamma_y_diff * m.y_measured_vs_mrad * m.obs_error_vs_mrad.transpose();
+    m.Theta_hat_vs_mrad_dot << -dip.Gamma_Theta_diff * m.Phi_y_vs_mrad * m.obs_error_vs_mrad.transpose();
 
-    // Projection operator - Ball - NO boolean to switch off projection. It is always on.
-
-    // Projection operator K_hat_y_vs_mrad
-    ::_shared_::_projection_operator_::MatrixProjectionOutput<decltype(dsm.K_hat_y_vs_mrad)> proj_op_output_K_hat_y_vs_mrad = 
-        ::_shared_::_projection_operator_::_ball_::projectionMatrix(dsm.K_hat_y_vs_mrad,
-                                                                    dim.K_hat_y_vs_mrad_dot,
-                                                                    dip.projection_x_max_K_hat_y_diff,
-                                                                    dip.projection_epsilon_K_hat_y_diff);
-                                                                    
-    dim.K_hat_y_vs_mrad_dot = proj_op_output_K_hat_y_vs_mrad.projected_matrix;
-    dim.proj_op_activated_K_hat_y_vs_mrad = proj_op_output_K_hat_y_vs_mrad.projection_operator_activated;
-
-    // Projection operator Theta_hat_vs_mrad
-    ::_shared_::_projection_operator_::MatrixProjectionOutput<decltype(dsm.Theta_hat_vs_mrad)> proj_op_output_Theta_hat_vs_mrad = 
-        ::_shared_::_projection_operator_::_ball_::projectionMatrix(dsm.Theta_hat_vs_mrad,
-                                                                    dim.Theta_hat_vs_mrad_dot,
-                                                                    dip.projection_x_max_Theta_hat_diff,
-                                                                    dip.projection_epsilon_Theta_hat_diff);
-
-    dim.Theta_hat_vs_mrad_dot = proj_op_output_Theta_hat_vs_mrad.projected_matrix;
-    dim.proj_op_activated_Theta_hat_vs_mrad = proj_op_output_Theta_hat_vs_mrad.projection_operator_activated;
+    // Projection operator - Ball, always on
+    projectGainDerivative(s.K_hat_y_vs_mrad, m.K_hat_y_vs_mrad_dot,
+                          dip.projection_x_max_K_hat_y_diff, dip.projection_epsilon_K_hat_y_diff,
+                          m.proj_op_activated_K_hat_y_vs_mrad);
+    projectGainDerivative(s.Theta_hat_vs_mrad, m.Theta_hat_vs_mrad_dot,
+                          dip.projection_x_max_Theta_hat_diff, dip.projection_epsilon_Theta_hat_diff,
+                          m.proj_op_activated_Theta_hat_vs_mrad);
 
     // ----------------------------------------------------------------------------- 2L MRAD
-    // Assign the total z_measured vector (use actual state vector)
-    dim.z_measured_2l_mrad << dsm.int_euler_angles(0),  // \int \phi(\tau) d\tau
-                              dsm.int_euler_angles(1),  // \int \theta(\tau) d\tau
-                              dsm.int_euler_angles(2),  // \int \psi(\tau) d\tau
-                              dim.eta_rot_unwrapped(0), // \phi 
-                              dim.eta_rot_unwrapped(1), // \theta
-                              dim.eta_rot_unwrapped(2); // \psi
+    // Measured states, measured output and output error
+    m.z_measured_2l_mrad << m.z_measured_mrad;
+    m.y_measured_2l_mrad << dip.C_diff * m.z_measured_2l_mrad;
+    m.obs_error_2l_mrad << m.y_measured_2l_mrad - dip.C_diff * s.x_hat_2l_mrad;
 
-    // Assign the measured output (use actual state vector)
-    dim.y_measured_2l_mrad << dip.C_diff * dim.z_measured_2l_mrad;
+    // Transient error
+    m.nu_2l_mrad << m.z_measured_2l_mrad - s.x_hat_2l_mrad - s.eta_2l_mrad;
 
-    // Compute the observation error
-    dim.obs_error_2l_mrad << dim.y_measured_2l_mrad - dip.C_diff * dsm.x_hat_2l_mrad;
+    // Regressor vector
+    m.Phi_y_2l_mrad << m.Phi_y_mrad;
 
-    // Compute the transient error
-    dim.nu_2l_mrad << dim.z_measured_2l_mrad - dsm.x_hat_2l_mrad - dsm.eta_2l_mrad;
+    // Virtual control input of the differentiator
+    m.u_2l_mrad << cim.eta_rot_unwrapped - s.K_hat_y_2l_mrad.transpose() * m.y_measured_2l_mrad
+                     + s.Theta_hat_2l_mrad.transpose() * m.Phi_y_2l_mrad
+                     - s.K_hat_g_y_2l_mrad.transpose() * m.obs_error_2l_mrad;
 
-    // Regressor vector for the observer - It is the signal itself as we assume some noise in it
-    dim.Phi_y_2l_mrad << dim.eta_rot_unwrapped;
+    // Estimated state dynamics and transient error model
+    m.x_hat_2l_mrad_dot << dip.A_ref_y_diff * s.x_hat_2l_mrad + dip.B_diff * m.u_2l_mrad
+                             + dip.L_diff * dip.C_diff * m.nu_2l_mrad;
+    m.eta_2l_mrad_dot << dip.A_tran_y_diff * s.eta_2l_mrad;
 
-    // Compute the virtual control input for the differentitator
-    dim.u_2l_mrad << dim.eta_rot_unwrapped - dsm.K_hat_y_2l_mrad.transpose() * dim.y_measured_2l_mrad 
-                    + dsm.Theta_hat_2l_mrad.transpose() * dim.Phi_y_2l_mrad
-                    - dsm.K_hat_g_y_2l_mrad.transpose() * dim.obs_error_2l_mrad;
+    // Adaptive laws
+    m.K_hat_y_2l_mrad_dot << -dip.Gamma_y_diff * m.y_measured_2l_mrad
+                               * m.nu_2l_mrad.transpose() * dip.C_diff.transpose();
+    m.Theta_hat_2l_mrad_dot << -dip.Gamma_Theta_diff * m.Phi_y_2l_mrad
+                                 * m.nu_2l_mrad.transpose() * dip.C_diff.transpose();
+    m.K_hat_g_y_2l_mrad_dot << -dip.Gamma_g_y_diff * m.obs_error_2l_mrad
+                                 * m.nu_2l_mrad.transpose() * dip.C_diff.transpose();
 
-    // Compute the estimated state to be integrated
-    dim.x_hat_2l_mrad_dot << dip.A_ref_y_diff * dsm.x_hat_2l_mrad + dip.B_diff * dim.u_2l_mrad
-                            + dip.L_diff * dip.C_diff * dim.nu_2l_mrad;
-
-    // Compute the transient error model
-    dim.eta_2l_mrad_dot << dip.A_tran_y_diff * dsm.eta_2l_mrad;
-
-    // Compute the derivative of the differentiator gains to be integrated
-    dim.K_hat_y_2l_mrad_dot << -dip.Gamma_y_diff * dim.y_measured_2l_mrad * dim.nu_2l_mrad.transpose() * dip.C_diff.transpose();
-    dim.Theta_hat_2l_mrad_dot << -dip.Gamma_Theta_diff * dim.Phi_y_2l_mrad * dim.nu_2l_mrad.transpose() * dip.C_diff.transpose();
-    dim.K_hat_g_y_2l_mrad_dot << -dip.Gamma_g_y_diff * dim.obs_error_2l_mrad * dim.nu_2l_mrad.transpose() * dip.C_diff.transpose();
-
-    // Projection operator - Ball - NO boolean to switch off projection. It is always on.
-
-    // Projection operator K_hat_y_2l_mrad
-    ::_shared_::_projection_operator_::MatrixProjectionOutput<decltype(dsm.K_hat_y_2l_mrad)> proj_op_output_K_hat_y_2l_mrad = 
-        ::_shared_::_projection_operator_::_ball_::projectionMatrix(dsm.K_hat_y_2l_mrad,
-                                                                    dim.K_hat_y_2l_mrad_dot,
-                                                                    dip.projection_x_max_K_hat_y_diff,
-                                                                    dip.projection_epsilon_K_hat_y_diff);
-                                                                    
-    dim.K_hat_y_2l_mrad_dot = proj_op_output_K_hat_y_2l_mrad.projected_matrix;
-    dim.proj_op_activated_K_hat_y_2l_mrad = proj_op_output_K_hat_y_2l_mrad.projection_operator_activated;
-
-    // Projection operator Theta_hat_2l_mrad
-    ::_shared_::_projection_operator_::MatrixProjectionOutput<decltype(dsm.Theta_hat_2l_mrad)> proj_op_output_Theta_hat_2l_mrad = 
-        ::_shared_::_projection_operator_::_ball_::projectionMatrix(dsm.Theta_hat_2l_mrad,
-                                                                    dim.Theta_hat_2l_mrad_dot,
-                                                                    dip.projection_x_max_Theta_hat_diff,
-                                                                    dip.projection_epsilon_Theta_hat_diff);
-
-    dim.Theta_hat_2l_mrad_dot = proj_op_output_Theta_hat_2l_mrad.projected_matrix;
-    dim.proj_op_activated_Theta_hat_2l_mrad = proj_op_output_Theta_hat_2l_mrad.projection_operator_activated;
-
-    // Projection operator K_hat_g_y_2l_mrad
-    ::_shared_::_projection_operator_::MatrixProjectionOutput<decltype(dsm.K_hat_g_y_2l_mrad)> proj_op_output_K_hat_g_y_2l_mrad = 
-        ::_shared_::_projection_operator_::_ball_::projectionMatrix(dsm.K_hat_g_y_2l_mrad,
-                                                                    dim.K_hat_g_y_2l_mrad_dot,
-                                                                    dip.projection_x_max_K_hat_g_y_diff,
-                                                                    dip.projection_epsilon_K_hat_g_y_diff);
-
-    dim.K_hat_g_y_2l_mrad_dot = proj_op_output_K_hat_g_y_2l_mrad.projected_matrix;
-    dim.proj_op_activated_K_hat_g_y_2l_mrad = proj_op_output_K_hat_g_y_2l_mrad.projection_operator_activated;
+    // Projection operator - Ball, always on
+    projectGainDerivative(s.K_hat_y_2l_mrad, m.K_hat_y_2l_mrad_dot,
+                          dip.projection_x_max_K_hat_y_diff, dip.projection_epsilon_K_hat_y_diff,
+                          m.proj_op_activated_K_hat_y_2l_mrad);
+    projectGainDerivative(s.Theta_hat_2l_mrad, m.Theta_hat_2l_mrad_dot,
+                          dip.projection_x_max_Theta_hat_diff, dip.projection_epsilon_Theta_hat_diff,
+                          m.proj_op_activated_Theta_hat_2l_mrad);
+    projectGainDerivative(s.K_hat_g_y_2l_mrad, m.K_hat_g_y_2l_mrad_dot,
+                          dip.projection_x_max_K_hat_g_y_diff, dip.projection_epsilon_K_hat_g_y_diff,
+                          m.proj_op_activated_K_hat_g_y_2l_mrad);
 
     // ----------------------------------------------------------------------------- VARIABLE STRUCTURE 2L MRAD
-    // Assign the total z_measured vector (use actual state vector)
-    dim.z_measured_vs_2l_mrad << dsm.int_euler_angles(0),  // \int \phi(\tau) d\tau
-                                 dsm.int_euler_angles(1),  // \int \theta(\tau) d\tau
-                                 dsm.int_euler_angles(2),  // \int \psi(\tau) d\tau
-                                 dim.eta_rot_unwrapped(0), // \phi 
-                                 dim.eta_rot_unwrapped(1), // \theta
-                                 dim.eta_rot_unwrapped(2); // \psi
+    // Measured states, measured output and output error
+    m.z_measured_vs_2l_mrad << m.z_measured_mrad;
+    m.y_measured_vs_2l_mrad << dip.C_diff * m.z_measured_vs_2l_mrad;
+    m.obs_error_vs_2l_mrad << m.y_measured_vs_2l_mrad - dip.C_diff * s.x_hat_vs_2l_mrad;
 
-    // Assign the measured output (use actual state vector)
-    dim.y_measured_vs_2l_mrad << dip.C_diff * dim.z_measured_vs_2l_mrad;
+    // Transient error
+    m.nu_vs_2l_mrad << m.z_measured_vs_2l_mrad - s.x_hat_vs_2l_mrad - s.eta_vs_2l_mrad;
 
-    // Compute the observation error
-    dim.obs_error_vs_2l_mrad << dim.y_measured_vs_2l_mrad - dip.C_diff * dsm.x_hat_vs_2l_mrad;
+    // Regressor vector
+    m.Phi_y_vs_2l_mrad << m.Phi_y_mrad;
 
-    // Compute the transient error
-    dim.nu_vs_2l_mrad << dim.z_measured_vs_2l_mrad - dsm.x_hat_vs_2l_mrad - dsm.eta_vs_2l_mrad;
-
-    // Regressor vector for the observer - It is the signal itself as we assume some noise in it
-    dim.Phi_y_vs_2l_mrad << dim.eta_rot_unwrapped;
-
-    // Compute rho Eq. (38)
-    dim.rho_vs_2l_mrad = dip.lambda_bar_diff * dip.theta_bar_diff * dim.Phi_y_vs_2l_mrad.norm();
-    
-    // Compute beta Eq. (40)
-    const Eigen::Vector3d nu_y_vs_2l_mrad = dip.C_diff * dim.nu_vs_2l_mrad;
-
+    // Variable structure term: rho, Eq. (38), and beta along the output transient error, Eq. (40)
+    m.rho_vs_2l_mrad = dip.lambda_bar_diff * dip.theta_bar_diff * m.Phi_y_vs_2l_mrad.norm();
+    const Eigen::Vector3d nu_y_vs_2l_mrad = dip.C_diff * m.nu_vs_2l_mrad;
     const double nu_y_norm_vs_2l_mrad = nu_y_vs_2l_mrad.norm();
-
-    if (nu_y_norm_vs_2l_mrad <= 1e-6) { 
-        dim.beta_vs_2l_mrad.setZero();
-    }
-    else {
-        dim.beta_vs_2l_mrad = 0.002 * dim.rho_vs_2l_mrad * (nu_y_vs_2l_mrad / nu_y_norm_vs_2l_mrad);
+    if (nu_y_norm_vs_2l_mrad <= 1e-6) {
+        m.beta_vs_2l_mrad.setZero();
+    } else {
+        m.beta_vs_2l_mrad = 0.002 * m.rho_vs_2l_mrad * (nu_y_vs_2l_mrad / nu_y_norm_vs_2l_mrad);
     }
 
-    // Compute the virtual control input for the differentitator
-    dim.u_vs_2l_mrad << dim.eta_rot_unwrapped - dsm.K_hat_y_vs_2l_mrad.transpose() * dim.y_measured_vs_2l_mrad 
-                    + dsm.Theta_hat_vs_2l_mrad.transpose() * dim.Phi_y_vs_2l_mrad
-                    - dsm.K_hat_g_y_vs_2l_mrad.transpose() * dim.obs_error_vs_2l_mrad
-                    + dim.beta_vs_2l_mrad;
+    // Virtual control input of the differentiator
+    m.u_vs_2l_mrad << cim.eta_rot_unwrapped - s.K_hat_y_vs_2l_mrad.transpose() * m.y_measured_vs_2l_mrad
+                        + s.Theta_hat_vs_2l_mrad.transpose() * m.Phi_y_vs_2l_mrad
+                        - s.K_hat_g_y_vs_2l_mrad.transpose() * m.obs_error_vs_2l_mrad
+                        + m.beta_vs_2l_mrad;
 
-    // Compute the estimated state to be integrated
-    dim.x_hat_vs_2l_mrad_dot << dip.A_ref_y_diff * dsm.x_hat_vs_2l_mrad + dip.B_diff * dim.u_vs_2l_mrad
-                              + dip.L_diff * dip.C_diff * dim.nu_vs_2l_mrad;
+    // Estimated state dynamics and transient error model
+    m.x_hat_vs_2l_mrad_dot << dip.A_ref_y_diff * s.x_hat_vs_2l_mrad + dip.B_diff * m.u_vs_2l_mrad
+                                + dip.L_diff * dip.C_diff * m.nu_vs_2l_mrad;
+    m.eta_vs_2l_mrad_dot << dip.A_tran_y_diff * s.eta_vs_2l_mrad;
 
-    // Compute the transient error model
-    dim.eta_vs_2l_mrad_dot << dip.A_tran_y_diff * dsm.eta_vs_2l_mrad;
+    // Adaptive laws
+    m.K_hat_y_vs_2l_mrad_dot << -dip.Gamma_y_diff * m.y_measured_vs_2l_mrad
+                                  * m.nu_vs_2l_mrad.transpose() * dip.C_diff.transpose();
+    m.Theta_hat_vs_2l_mrad_dot << -dip.Gamma_Theta_diff * m.Phi_y_vs_2l_mrad
+                                    * m.nu_vs_2l_mrad.transpose() * dip.C_diff.transpose();
+    m.K_hat_g_y_vs_2l_mrad_dot << -dip.Gamma_g_y_diff * m.obs_error_vs_2l_mrad
+                                    * m.nu_vs_2l_mrad.transpose() * dip.C_diff.transpose();
 
-    // Compute the derivative of the differentiator gains to be integrated
-    dim.K_hat_y_vs_2l_mrad_dot << -dip.Gamma_y_diff * dim.y_measured_vs_2l_mrad * dim.nu_vs_2l_mrad.transpose() * dip.C_diff.transpose();
-    dim.Theta_hat_vs_2l_mrad_dot << -dip.Gamma_Theta_diff * dim.Phi_y_vs_2l_mrad * dim.nu_vs_2l_mrad.transpose() * dip.C_diff.transpose();
-    dim.K_hat_g_y_vs_2l_mrad_dot << -dip.Gamma_g_y_diff * dim.obs_error_vs_2l_mrad * dim.nu_vs_2l_mrad.transpose() * dip.C_diff.transpose();
-
-    // Projection operator - Ball - NO boolean to switch off projection. It is always on.
-
-    // Projection operator K_hat_y_vs_2l_mrad
-    ::_shared_::_projection_operator_::MatrixProjectionOutput<decltype(dsm.K_hat_y_vs_2l_mrad)> proj_op_output_K_hat_y_vs_2l_mrad = 
-        ::_shared_::_projection_operator_::_ball_::projectionMatrix(dsm.K_hat_y_vs_2l_mrad,
-                                                                    dim.K_hat_y_vs_2l_mrad_dot,
-                                                                    dip.projection_x_max_K_hat_y_diff,
-                                                                    dip.projection_epsilon_K_hat_y_diff);
-                                                                    
-    dim.K_hat_y_vs_2l_mrad_dot = proj_op_output_K_hat_y_vs_2l_mrad.projected_matrix;
-    dim.proj_op_activated_K_hat_y_vs_2l_mrad = proj_op_output_K_hat_y_vs_2l_mrad.projection_operator_activated;
-
-    // Projection operator Theta_hat_vs_2l_mrad
-    ::_shared_::_projection_operator_::MatrixProjectionOutput<decltype(dsm.Theta_hat_vs_2l_mrad)> proj_op_output_Theta_hat_vs_2l_mrad = 
-        ::_shared_::_projection_operator_::_ball_::projectionMatrix(dsm.Theta_hat_vs_2l_mrad,
-                                                                    dim.Theta_hat_vs_2l_mrad_dot,
-                                                                    dip.projection_x_max_Theta_hat_diff,
-                                                                    dip.projection_epsilon_Theta_hat_diff);
-
-    dim.Theta_hat_vs_2l_mrad_dot = proj_op_output_Theta_hat_vs_2l_mrad.projected_matrix;
-    dim.proj_op_activated_Theta_hat_vs_2l_mrad = proj_op_output_Theta_hat_vs_2l_mrad.projection_operator_activated;
-
-    // Projection operator K_hat_g_y_mrad
-    ::_shared_::_projection_operator_::MatrixProjectionOutput<decltype(dsm.K_hat_g_y_vs_2l_mrad)> proj_op_output_K_hat_g_y_vs_2l_mrad = 
-        ::_shared_::_projection_operator_::_ball_::projectionMatrix(dsm.K_hat_g_y_vs_2l_mrad,
-                                                                    dim.K_hat_g_y_vs_2l_mrad_dot,
-                                                                    dip.projection_x_max_K_hat_g_y_diff,
-                                                                    dip.projection_epsilon_K_hat_g_y_diff);
-
-    dim.K_hat_g_y_vs_2l_mrad_dot = proj_op_output_K_hat_g_y_vs_2l_mrad.projected_matrix;
-    dim.proj_op_activated_K_hat_g_y_vs_2l_mrad = proj_op_output_K_hat_g_y_vs_2l_mrad.projection_operator_activated;// Assign the measured output (use actual state vector)
+    // Projection operator - Ball, always on
+    projectGainDerivative(s.K_hat_y_vs_2l_mrad, m.K_hat_y_vs_2l_mrad_dot,
+                          dip.projection_x_max_K_hat_y_diff, dip.projection_epsilon_K_hat_y_diff,
+                          m.proj_op_activated_K_hat_y_vs_2l_mrad);
+    projectGainDerivative(s.Theta_hat_vs_2l_mrad, m.Theta_hat_vs_2l_mrad_dot,
+                          dip.projection_x_max_Theta_hat_diff, dip.projection_epsilon_Theta_hat_diff,
+                          m.proj_op_activated_Theta_hat_vs_2l_mrad);
+    projectGainDerivative(s.K_hat_g_y_vs_2l_mrad, m.K_hat_g_y_vs_2l_mrad_dot,
+                          dip.projection_x_max_K_hat_g_y_diff, dip.projection_epsilon_K_hat_g_y_diff,
+                          m.proj_op_activated_K_hat_g_y_vs_2l_mrad);
 }
 
 // Function that is called in sim-bridge.cpp
@@ -1468,27 +1289,28 @@ void mrac_observer::run(const double time_step_rk4_) {
     // 3. Compute the translational control input
     compute_translational_control_in_I();
 
-    // 4. Compute the observer dynamics
-    observe_outerloop();
-
-    // 5. Compute the thrust needed and the desired angles
+    // 4. Compute the thrust needed and the desired angles
     compute_u1_eta_d();
 
-	// 6. Compute the innerlooop regressor vector
+	// 5. Compute the innerlooop regressor vector
 	compute_inner_loop_regressor();
 
-    // 7. Compute the rotational control input
+    // 6. Compute the rotational control input
     compute_rotational_control();
 
-    // 8. Compute the differentiator dynamics
-    differentiate_innerloop();
-
-    // 9. Compute the normalized thrust - Final Step
+    // 7. Compute the normalized thrust - Final Step
     compute_normalized_thrusts();
 
-    // 10. Do the integration
+    // 8. Do the integration of the controller
     rk54.do_step(boost::bind(&mrac_observer::model, this, bph::_1, bph::_2, bph::_3),
                 y, cim.t, time_step_rk4_);
+
+    // 9. Compute the observer and differentiator dynamics at the start of the step, for logging
+    observe_outerloop(osm, oim);
+    differentiate_innerloop(dsm, dim);
+
+    // 10. Integrate the observers and differentiators
+    integrate_estimators(time_step_rk4_);
     
     // Capture the time after the execution of the controller
     cim.alg_end_time = std::chrono::high_resolution_clock::now();
@@ -2089,7 +1911,7 @@ void mrac_observer::LogData()
             << cim.eta_rot_rate(0) << ", "
             << cim.eta_rot_rate(1) << ", "
             << cim.eta_rot_rate(2) << ", "
-            << dim.eta_rot_unwrapped(2) << ", "
+            << cim.eta_rot_unwrapped(2) << ", "
             ;
 
     try {

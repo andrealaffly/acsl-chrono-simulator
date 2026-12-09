@@ -69,13 +69,6 @@ struct controller_internal_parameters {
 
 // Structure for all the members that are mapped to the rk4 vector AFTER integration
 struct controller_integrated_state_members {
-    Eigen::Matrix<double, 2, 1> state_q_d0_filter;      // States for filter
-    Eigen::Matrix<double, 2, 1> state_q_d1_filter;      // States for filter
-    Eigen::Matrix<double, 2, 1> state_q_d2_filter;      // States for filter
-    Eigen::Matrix<double, 2, 1> state_q_d3_filter;      // States for filter
-    Eigen::Matrix<double, 2, 1> state_omega_x_d_filter; // States for filter
-    Eigen::Matrix<double, 2, 1> state_omega_y_d_filter; // States for filter
-    Eigen::Matrix<double, 2, 1> state_omega_z_d_filter; // States for filter
     Eigen::Matrix<double, 3, 1> e_tran_pos_I;           // Translational integral error
 };
 
@@ -107,13 +100,14 @@ struct controller_internal_members {
     Eigen::Quaterniond q_align_dot;                                // Desired quaternion rate for roll and pitch
     Eigen::Matrix<double, 3, 1> omega_d;                           // Desired angular velocity 
     Eigen::Matrix<double, 3, 1> alpha_d;                           // Desired angular acceleration
-    Eigen::Matrix<double, 2, 1> internal_state_q_d0_filter;        // Internal States for filter
-    Eigen::Matrix<double, 2, 1> internal_state_q_d1_filter;        // Internal States for filter
-    Eigen::Matrix<double, 2, 1> internal_state_q_d2_filter;        // Internal States for filter
-    Eigen::Matrix<double, 2, 1> internal_state_q_d3_filter;        // Internal States for filter
-    Eigen::Matrix<double, 2, 1> internal_state_omega_x_d_filter;   // Internal States for filter
-    Eigen::Matrix<double, 2, 1> internal_state_omega_y_d_filter;   // Internal States for filter
-    Eigen::Matrix<double, 2, 1> internal_state_omega_z_d_filter;   // Internal States for filter    
+    // Command filters
+    ::_shared_::_command_filters_::CommandFilter filter_omega_x_d; // Command filter, input omega_d(0)
+    ::_shared_::_command_filters_::CommandFilter filter_omega_y_d; // Command filter, input omega_d(1)
+    ::_shared_::_command_filters_::CommandFilter filter_omega_z_d; // Command filter, input omega_d(2)
+    ::_shared_::_command_filters_::CommandFilter filter_q_d0; // Command filter, input q_align.w()
+    ::_shared_::_command_filters_::CommandFilter filter_q_d1; // Command filter, input q_align.x()
+    ::_shared_::_command_filters_::CommandFilter filter_q_d2; // Command filter, input q_align.y()
+    ::_shared_::_command_filters_::CommandFilter filter_q_d3; // Command filter, input q_align.z()
 
     Eigen::Quaterniond q;                                          // Quaternion
     Eigen::Matrix<double, 3, 1> omega;                             // Angular velocity

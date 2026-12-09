@@ -50,6 +50,8 @@
 #include "deadzone-operator.hpp"            // Import API for dead zone operator
 #include "projection-operator.hpp"          // Import API for projection operator
 #include "adaptive-laws.hpp"                // Import API for adaptive laws
+#include "command-filter.hpp"               // Import API for the command filters
+#include "control-law-helpers.hpp"          // Import API for the shared control law helpers
 
 // ====================================================================================
 // Boost includes

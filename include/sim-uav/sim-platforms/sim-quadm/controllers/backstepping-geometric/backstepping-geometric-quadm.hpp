@@ -119,12 +119,6 @@ struct controller_internal_parameters {
 
 // Structure for all the members that are mapped to the rk4 vector AFTER integration
 struct controller_integrated_state_members {
-    Eigen::Matrix<double, 2, 1> state_mu_x_filter;          // States for filter
-    Eigen::Matrix<double, 2, 1> state_mu_y_filter;          // States for filter
-    Eigen::Matrix<double, 2, 1> state_mu_z_filter;          // States for filter
-    Eigen::Matrix<double, 2, 1> state_omega_x_d_filter;     // States for filter
-    Eigen::Matrix<double, 2, 1> state_omega_y_d_filter;     // States for filter
-    Eigen::Matrix<double, 2, 1> state_omega_z_d_filter;     // States for filter
 
     Eigen::Matrix<double, 3, 1> e_tran_pos_I;               // Translational integral error
     Eigen::Matrix<double, 3, 1> e_tran_pos_ref_I;		    // Translational Integral error (reference model - user cmd)
@@ -184,12 +178,13 @@ struct controller_internal_members {
     Eigen::Matrix<double, 3, 1> b1d_dot;                           // Differential of Desired body x axis
     Eigen::Matrix<double, 3, 3> R_d_dot;                           // Differential of Desired rotation matrix
 
-    Eigen::Matrix<double, 2, 1> internal_state_mu_x_filter;        // Internal States for filter
-    Eigen::Matrix<double, 2, 1> internal_state_mu_y_filter;        // Internal States for filter
-    Eigen::Matrix<double, 2, 1> internal_state_mu_z_filter;        // Internal States for filter
-    Eigen::Matrix<double, 2, 1> internal_state_omega_x_d_filter;   // Internal States for filter
-    Eigen::Matrix<double, 2, 1> internal_state_omega_y_d_filter;   // Internal States for filter
-    Eigen::Matrix<double, 2, 1> internal_state_omega_z_d_filter;   // Internal States for filter
+    // Command filters
+    ::_shared_::_command_filters_::CommandFilter filter_mu_x; // Command filter, input mu_tran_I(0)
+    ::_shared_::_command_filters_::CommandFilter filter_mu_y; // Command filter, input mu_tran_I(1)
+    ::_shared_::_command_filters_::CommandFilter filter_mu_z; // Command filter, input mu_tran_I(2)
+    ::_shared_::_command_filters_::CommandFilter filter_omega_x_d; // Command filter, input omega_d_in_K(0)
+    ::_shared_::_command_filters_::CommandFilter filter_omega_y_d; // Command filter, input omega_d_in_K(1)
+    ::_shared_::_command_filters_::CommandFilter filter_omega_z_d; // Command filter, input omega_d_in_K(2)
 
     Eigen::Matrix<double, 3, 1> omega_d_in_K;                      // Desired angular velocity in the desired frame
     Eigen::Matrix<double, 3, 1> omega_d_dot_in_K;                  // Desired angular acceleration in the desired frame
